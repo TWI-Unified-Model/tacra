@@ -18,22 +18,22 @@ const handleSize = 32
 // session is one exchange whose Handle is still valid. An exchange starts
 // with Initiate-Credential-Acquisition and continues with a second call,
 // Enroll-Credential or Retrieve-Credential; the session holds what the second
-// call must repeat, and the Workload and Agent the exchange belongs to.
+// call must repeat, and the Workload and the Client the exchange belongs to.
 type session struct {
 	kind           constants.FreshnessKind
 	target         string
 	credentialType constants.CredentialType
 	hint           string
 	mode           constants.CredentialAcquisitionMode
-	entryID        string
-	agentID        string
+	workloadID     string
+	clientID       string
 	expires        time.Time
 }
 
 // Refusals of the second call of an exchange.
 var (
 	ErrUnknownHandle = errors.New("no initiation returned this Handle, or it expired")
-	ErrNotCorrelated = errors.New("the Handle was not returned by an initiation for this Target, Freshness Kind, Workload and Agent, or a Credential Type or Credential Hint named at initiation is not repeated")
+	ErrNotCorrelated = errors.New("the Handle was not returned by an initiation for this Target, Freshness Kind, Workload and Client, or a Credential Type or Credential Hint named at initiation is not repeated")
 )
 
 // sessions keeps the sessions by Handle, and forgets the expired ones.
@@ -58,7 +58,7 @@ func (s *sessions) mint(ss session) ([]byte, error) {
 }
 
 // remember keeps the session under its Handle, in place of an earlier one
-// for the same Target, Credential Type, kind, Workload and Agent, and forgets
+// for the same Target, Credential Type, kind, Workload and Client, and forgets
 // every expired session.
 func (s *sessions) remember(handle []byte, ss session) {
 	key := hex.EncodeToString(handle)
@@ -72,7 +72,7 @@ func (s *sessions) remember(handle []byte, ss session) {
 				continue
 			}
 			if k == key && x.target == ss.target && x.credentialType == ss.credentialType && x.hint == ss.hint &&
-				x.kind == ss.kind && x.entryID == ss.entryID && x.agentID == ss.agentID {
+				x.kind == ss.kind && x.workloadID == ss.workloadID && x.clientID == ss.clientID {
 				continue
 			}
 			live = append(live, x)
@@ -89,12 +89,13 @@ func (s *sessions) remember(handle []byte, ss session) {
 // consume correlates the second call with the initiation that returned its
 // Handle, as TACRA requires: the call must repeat the Target and the Freshness
 // Kind of its initiation, and a Credential Type or Credential Hint the
-// initiation named, while one it omitted may be named. This Server adds the registration entry
-// of the Workload and its Agent: the exchange belongs to the Workload the
-// Agent attested at initiation. A present-nonce Handle is accepted once: the
-// second call that matches consumes the session, the Server forgets it, and a
-// later call with the same Handle is refused with ErrUnknownHandle.
-func (s *sessions) consume(handle []byte, kind constants.FreshnessKind, target string, credentialType constants.CredentialType, hint, entryID, agentID string) (session, error) {
+// initiation named, while one it omitted may be named. This Server adds the
+// Workload and the Client, as the host names them: the exchange belongs to
+// the Workload that the Client named at initiation. A present-nonce Handle is
+// accepted once: the second call that matches consumes the session, the
+// Server forgets it, and a later call with the same Handle is refused with
+// ErrUnknownHandle.
+func (s *sessions) consume(handle []byte, kind constants.FreshnessKind, target string, credentialType constants.CredentialType, hint, workloadID, clientID string) (session, error) {
 	key := hex.EncodeToString(handle)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -104,7 +105,7 @@ func (s *sessions) consume(handle []byte, kind constants.FreshnessKind, target s
 			continue
 		}
 		live++
-		if ss.target != target || ss.kind != kind || ss.entryID != entryID || ss.agentID != agentID {
+		if ss.target != target || ss.kind != kind || ss.workloadID != workloadID || ss.clientID != clientID {
 			continue
 		}
 		if (ss.credentialType != "" && ss.credentialType != credentialType) || (ss.hint != "" && ss.hint != hint) {

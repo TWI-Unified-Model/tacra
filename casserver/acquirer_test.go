@@ -23,8 +23,8 @@ const (
 	testTarget         = "spiffe://example.org"
 	testVaultTarget    = "https://api.example"
 	testPassportTarget = "https://passport.example"
-	testEntryID        = "entry-1"
-	testAgentID        = "spiffe://example.org/spire/agent/x509pop/abc"
+	testWorkloadID     = "entry-1"
+	testClientID       = "spiffe://example.org/spire/agent/x509pop/abc"
 	testProfile        = "application/vnd.veraison.tsm-report+cbor"
 )
 
@@ -74,7 +74,7 @@ func TestInitiate(t *testing.T) {
 	x := newAcquirerTest(t)
 
 	t.Run("enroll Target: the Server mints the Handle", func(t *testing.T) {
-		res, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testTarget, CredentialType: "x509"})
+		res, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testTarget, CredentialType: "x509"})
 		require.NoError(t, err)
 		require.Equal(t, constants.CredentialAcquisitionModeEnroll, res.Mode)
 		require.Equal(t, constants.FreshnessKindPresentNonce, res.FreshnessKind)
@@ -85,7 +85,7 @@ func TestInitiate(t *testing.T) {
 		require.Equal(t, []string{testProfile}, res.AcceptableEvidence)
 	})
 	t.Run("retrieve Target: the Secret Vault originates the Handle", func(t *testing.T) {
-		res, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testVaultTarget, CredentialType: "jwt", CredentialHint: "billing"})
+		res, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testVaultTarget, CredentialType: "jwt", CredentialHint: "billing"})
 		require.NoError(t, err)
 		require.Equal(t, constants.CredentialAcquisitionModeRetrieve, res.Mode)
 		require.Equal(t, x.vault.handle, res.Handle)
@@ -94,19 +94,19 @@ func TestInitiate(t *testing.T) {
 		require.Equal(t, map[string]string{"target": testVaultTarget, "credential_type": "jwt", "credential_hint": "billing"}, x.vault.lastInitiate)
 	})
 	t.Run("missing Target", func(t *testing.T) {
-		_, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID})
+		_, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID})
 		requireStatus(t, err, codes.InvalidArgument, "Target must be specified")
 	})
 	t.Run("unsupported Target", func(t *testing.T) {
-		_, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: "https://other.example"})
+		_, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: "https://other.example"})
 		requireStatus(t, err, codes.NotFound, "unsupported Target")
 	})
 	t.Run("a Credential Type not defined by TACRA", func(t *testing.T) {
-		_, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testTarget, CredentialType: "password"})
+		_, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testTarget, CredentialType: "password"})
 		requireStatus(t, err, codes.InvalidArgument, `Credential Type "password" is not defined by TACRA`)
 	})
 	t.Run("a Credential Type not supported for the Target", func(t *testing.T) {
-		_, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testTarget, CredentialType: "jwt"})
+		_, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testTarget, CredentialType: "jwt"})
 		requireStatus(t, err, codes.Unimplemented, `Credential Type "jwt" is not supported for Target "spiffe://example.org"`)
 	})
 	t.Run("a refusal of the Secret Vault is relayed", func(t *testing.T) {
@@ -114,7 +114,7 @@ func TestInitiate(t *testing.T) {
 		x.vault.initiateErr = &vaultRefusal{Status: http.StatusForbidden, Code: "unsupported-target", Detail: "not served"}
 		x.vault.mu.Unlock()
 		defer func() { x.vault.mu.Lock(); x.vault.initiateErr = nil; x.vault.mu.Unlock() }()
-		_, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testVaultTarget})
+		_, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testVaultTarget})
 		requireStatus(t, err, codes.PermissionDenied, "unsupported-target: not served")
 	})
 	t.Run("a Handle of the Secret Vault outside the bounds of TACRA", func(t *testing.T) {
@@ -123,7 +123,7 @@ func TestInitiate(t *testing.T) {
 		x.vault.handle = []byte("8 octets")
 		x.vault.mu.Unlock()
 		defer func() { x.vault.mu.Lock(); x.vault.handle = handle; x.vault.mu.Unlock() }()
-		_, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testVaultTarget})
+		_, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testVaultTarget})
 		requireStatus(t, err, codes.Unavailable, "the Secret Vault answered a Handle of 8 octets; a present-nonce Handle has 16 to 64 octets")
 	})
 }
@@ -134,13 +134,13 @@ func TestEnroll(t *testing.T) {
 	csr := testCSR(t)
 
 	initiate := func(t *testing.T, credentialType constants.CredentialType, hint string) []byte {
-		res, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testTarget, CredentialType: credentialType, CredentialHint: hint})
+		res, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testTarget, CredentialType: credentialType, CredentialHint: hint})
 		require.NoError(t, err)
 		return res.Handle
 	}
 	enrollment := func(handle []byte) Enrollment {
 		return Enrollment{
-			EntryID: testEntryID, AgentID: testAgentID, Target: testTarget, CredentialType: "x509",
+			WorkloadID: testWorkloadID, ClientID: testClientID, Target: testTarget, CredentialType: "x509",
 			FreshnessKind: constants.FreshnessKindPresentNonce, FreshnessElement: handle, CSR: csr,
 			Evidence: testEvidence(t, "sev_guest"), EvidenceProfile: testProfile,
 			BindingMethod: constants.BindingMethod, BindingHash: constants.BindingHash,
@@ -193,7 +193,7 @@ func TestEnroll(t *testing.T) {
 	t.Run("the Handle of another Workload", func(t *testing.T) {
 		handle := initiate(t, "x509", "")
 		e := enrollment(handle)
-		e.EntryID = "entry-2"
+		e.WorkloadID = "entry-2"
 		_, err := x.a.Enroll(ctx, e)
 		requireStatus(t, err, codes.InvalidArgument, "not returned by an initiation for this")
 	})
@@ -310,12 +310,12 @@ func TestRetrieve(t *testing.T) {
 	x := newAcquirerTest(t)
 	evidence := testEvidence(t, "sev_guest")
 
-	res, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testVaultTarget, CredentialType: "jwt", CredentialHint: "billing"})
+	res, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testVaultTarget, CredentialType: "jwt", CredentialHint: "billing"})
 	require.NoError(t, err)
 
 	retrieval := func() Retrieval {
 		return Retrieval{
-			EntryID: testEntryID, AgentID: testAgentID, Target: testVaultTarget, CredentialType: "jwt", CredentialHint: "billing",
+			WorkloadID: testWorkloadID, ClientID: testClientID, Target: testVaultTarget, CredentialType: "jwt", CredentialHint: "billing",
 			FreshnessKind: constants.FreshnessKindPresentNonce, FreshnessElement: res.Handle, CEKPub: []byte("cek-spki"),
 			Evidence: evidence, EvidenceProfile: testProfile, BindingMethod: constants.BindingMethod, BindingHash: constants.BindingHash,
 		}
@@ -336,7 +336,7 @@ func TestRetrieve(t *testing.T) {
 		requireStatus(t, err, codes.InvalidArgument, "no initiation returned this Handle")
 	})
 	t.Run("a refusal of the Secret Vault is relayed with its reason", func(t *testing.T) {
-		res, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testVaultTarget, CredentialType: "jwt", CredentialHint: "billing"})
+		res, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testVaultTarget, CredentialType: "jwt", CredentialHint: "billing"})
 		require.NoError(t, err)
 		x.vault.mu.Lock()
 		x.vault.retrieveErr = &vaultRefusal{Status: http.StatusBadRequest, Code: "binding", Detail: "the bound value differs"}
@@ -348,7 +348,7 @@ func TestRetrieve(t *testing.T) {
 		requireStatus(t, err, codes.InvalidArgument, "binding: the bound value differs")
 	})
 	t.Run("passport: the Server obtains the Attestation Results and forwards them", func(t *testing.T) {
-		res, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testPassportTarget, CredentialType: "api-key", CredentialHint: "billing"})
+		res, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testPassportTarget, CredentialType: "api-key", CredentialHint: "billing"})
 		require.NoError(t, err)
 		r := retrieval()
 		r.Target, r.CredentialType, r.FreshnessElement = testPassportTarget, "api-key", res.Handle
@@ -367,7 +367,7 @@ func TestRetrieve(t *testing.T) {
 		require.Equal(t, constants.CredentialTypeAPIKey, retrieval.CredentialType)
 	})
 	t.Run("passport: a Credential Type not supported, named at retrieval only, is refused after the Attestation Results", func(t *testing.T) {
-		res, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testPassportTarget, CredentialHint: "billing"})
+		res, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testPassportTarget, CredentialHint: "billing"})
 		require.NoError(t, err)
 		r := retrieval()
 		r.Target, r.CredentialType, r.FreshnessElement = testPassportTarget, "psk", res.Handle
@@ -379,7 +379,7 @@ func TestRetrieve(t *testing.T) {
 		require.Positive(t, asked, "the Verifier was asked before the type was refused")
 	})
 	t.Run("passport: no Verifier for the provider of the Evidence", func(t *testing.T) {
-		res, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testPassportTarget, CredentialType: "api-key", CredentialHint: "billing"})
+		res, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testPassportTarget, CredentialType: "api-key", CredentialHint: "billing"})
 		require.NoError(t, err)
 		r := retrieval()
 		r.Target, r.CredentialType, r.FreshnessElement = testPassportTarget, "api-key", res.Handle
@@ -415,10 +415,10 @@ func TestEnrollPlatformRule(t *testing.T) {
 	x.a.platform = recordedRule(t)
 	csr := testCSR(t)
 	enroll := func(t *testing.T) (*EnrollmentResult, error) {
-		res, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testTarget, CredentialType: "x509"})
+		res, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testTarget, CredentialType: "x509"})
 		require.NoError(t, err)
 		return x.a.Enroll(ctx, Enrollment{
-			EntryID: testEntryID, AgentID: testAgentID, Target: testTarget, CredentialType: "x509",
+			WorkloadID: testWorkloadID, ClientID: testClientID, Target: testTarget, CredentialType: "x509",
 			FreshnessKind: constants.FreshnessKindPresentNonce, FreshnessElement: res.Handle, CSR: csr,
 			Evidence: testEvidence(t, "sev_guest"), EvidenceProfile: testProfile,
 			BindingMethod: constants.BindingMethod, BindingHash: constants.BindingHash,
@@ -488,16 +488,16 @@ func TestPolicyOutsideTheModesAndTheRATSModels(t *testing.T) {
 	t.Run("a mode that is neither enroll nor retrieve", func(t *testing.T) {
 		x := newAcquirerTest(t)
 		x.a.policies[testTarget].Mode = "renew"
-		_, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testTarget})
+		_, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testTarget})
 		requireStatus(t, err, codes.Internal, `the policy for Target "`+testTarget+`" names the mode "renew"`)
 	})
 	t.Run("a RATS model that is neither passport nor background-check", func(t *testing.T) {
 		x := newAcquirerTest(t)
-		res, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testVaultTarget, CredentialType: "jwt"})
+		res, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testVaultTarget, CredentialType: "jwt"})
 		require.NoError(t, err)
 		x.a.policies[testVaultTarget].RATSModel = "oracle"
 		_, err = x.a.Retrieve(ctx, Retrieval{
-			EntryID: testEntryID, AgentID: testAgentID, Target: testVaultTarget, CredentialType: "jwt",
+			WorkloadID: testWorkloadID, ClientID: testClientID, Target: testVaultTarget, CredentialType: "jwt",
 			FreshnessKind: constants.FreshnessKindPresentNonce, FreshnessElement: res.Handle, CEKPub: []byte("cek-spki"),
 			Evidence: testEvidence(t, "sev_guest"), EvidenceProfile: testProfile, BindingMethod: constants.BindingMethod, BindingHash: constants.BindingHash,
 		})

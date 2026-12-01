@@ -31,7 +31,7 @@ the Attester to the Evidence, and applies the policy for the Target.
 | `Retrieve` | Retrieve-Credential: returns the container that only the CEK of the Workload opens |
 
 A refusal is a gRPC status that names the reason, and the host carries it in
-its own protocol. `EntryID` and `AgentID` of a request name the Workload and
+its own protocol. `WorkloadID` and `ClientID` of a request name the Workload and
 the CAS Client as the host knows them: the second call of an exchange must
 come from the pair that initiated it. SPIRE Server passes the registration
 entry of the Workload and the ID of the Agent; the EST Server leaves both

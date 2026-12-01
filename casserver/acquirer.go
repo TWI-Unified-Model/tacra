@@ -102,13 +102,13 @@ func newAcquirer(log logrus.FieldLogger, policies map[string]*Policy, evidence [
 }
 
 // Initiation is Initiate-Credential-Acquisition as the host forwards it.
-// EntryID and AgentID name the Workload and the CAS Client as the host knows
+// WorkloadID and ClientID name the Workload and the CAS Client as the host knows
 // them: SPIRE Server passes the registration entry of the Workload and the ID
 // of the Agent that attested it, and a host that does not tell its callers
 // apart leaves both empty.
 type Initiation struct {
-	EntryID        string
-	AgentID        string
+	WorkloadID     string
+	ClientID       string
 	Target         string
 	CredentialType constants.CredentialType
 	CredentialHint string
@@ -148,8 +148,8 @@ func (a *Acquirer) Initiate(ctx context.Context, in Initiation) (*InitiationResu
 		credentialType: in.CredentialType,
 		hint:           in.CredentialHint,
 		mode:           p.Mode,
-		entryID:        in.EntryID,
-		agentID:        in.AgentID,
+		workloadID:     in.WorkloadID,
+		clientID:       in.ClientID,
 	}
 	switch p.Mode {
 	case constants.CredentialAcquisitionModeEnroll:
@@ -222,8 +222,8 @@ func (a *Acquirer) Initiate(ctx context.Context, in Initiation) (*InitiationResu
 
 // Enrollment is Enroll-Credential as the host forwards it.
 type Enrollment struct {
-	EntryID          string
-	AgentID          string
+	WorkloadID       string
+	ClientID         string
 	Target           string
 	CredentialType   constants.CredentialType
 	CredentialHint   string
@@ -275,7 +275,7 @@ func (a *Acquirer) Enroll(ctx context.Context, in Enrollment) (*EnrollmentResult
 		return nil, err
 	}
 	// The request is well formed: the single-use Handle is consumed only now.
-	if err := a.consumeSession(in.FreshnessKind, in.FreshnessElement, in.Target, in.CredentialType, in.CredentialHint, in.EntryID, in.AgentID); err != nil {
+	if err := a.consumeSession(in.FreshnessKind, in.FreshnessElement, in.Target, in.CredentialType, in.CredentialHint, in.WorkloadID, in.ClientID); err != nil {
 		return nil, err
 	}
 	bv := BindingValue(in.FreshnessElement, in.Target, in.CSR)
@@ -303,8 +303,8 @@ func (a *Acquirer) Enroll(ctx context.Context, in Enrollment) (*EnrollmentResult
 
 // Retrieval is Retrieve-Credential as the host forwards it.
 type Retrieval struct {
-	EntryID          string
-	AgentID          string
+	WorkloadID       string
+	ClientID         string
 	Target           string
 	CredentialType   constants.CredentialType
 	CredentialHint   string
@@ -342,7 +342,7 @@ func (a *Acquirer) Retrieve(ctx context.Context, in Retrieval) ([]byte, error) {
 		return nil, status.Error(codes.InvalidArgument, "CEKpub must be specified")
 	}
 	// The request is well formed: the single-use Handle is consumed only now.
-	if err := a.consumeSession(in.FreshnessKind, in.FreshnessElement, in.Target, in.CredentialType, in.CredentialHint, in.EntryID, in.AgentID); err != nil {
+	if err := a.consumeSession(in.FreshnessKind, in.FreshnessElement, in.Target, in.CredentialType, in.CredentialHint, in.WorkloadID, in.ClientID); err != nil {
 		return nil, err
 	}
 	if a.store != nil {
@@ -446,7 +446,7 @@ func checkBinding(method, hash string) error {
 	return nil
 }
 
-func (a *Acquirer) consumeSession(kind constants.FreshnessKind, element []byte, target string, credentialType constants.CredentialType, hint, entryID, agentID string) error {
+func (a *Acquirer) consumeSession(kind constants.FreshnessKind, element []byte, target string, credentialType constants.CredentialType, hint, workloadID, clientID string) error {
 	if kind != constants.FreshnessKindPresentNonce {
 		return status.Errorf(codes.InvalidArgument, "Freshness Kind %q differs from %s, the kind named at initiation", kind, constants.FreshnessKindPresentNonce)
 	}
@@ -454,7 +454,7 @@ func (a *Acquirer) consumeSession(kind constants.FreshnessKind, element []byte, 
 		return status.Errorf(codes.InvalidArgument, "a present-nonce Handle is %d to %d octets, not %d",
 			constants.PresentNonceHandleMinimumOctets, constants.PresentNonceHandleMaximumOctets, len(element))
 	}
-	if _, err := a.sessions.consume(element, kind, target, credentialType, hint, entryID, agentID); err != nil {
+	if _, err := a.sessions.consume(element, kind, target, credentialType, hint, workloadID, clientID); err != nil {
 		return status.Errorf(codes.InvalidArgument, "freshness: %v", err)
 	}
 	return nil

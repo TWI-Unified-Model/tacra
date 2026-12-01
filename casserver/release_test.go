@@ -97,7 +97,7 @@ func newReleaseTest(t *testing.T) *releaseTest {
 // retrieval initiates for the jwt of the Target and returns the Retrieval that
 // follows, with a new P-256 CEK.
 func (x *releaseTest) retrieval(t *testing.T) (Retrieval, container.Expect) {
-	init, err := x.a.Initiate(context.Background(), Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: storeTarget, CredentialType: constants.CredentialTypeJWT})
+	init, err := x.a.Initiate(context.Background(), Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: storeTarget, CredentialType: constants.CredentialTypeJWT})
 	require.NoError(t, err)
 	require.Equal(t, constants.CredentialAcquisitionModeRetrieve, init.Mode)
 	require.Equal(t, constants.FreshnessKindPresentNonce, init.FreshnessKind)
@@ -105,7 +105,7 @@ func (x *releaseTest) retrieval(t *testing.T) (Retrieval, container.Expect) {
 	require.NoError(t, err)
 	recipient, err := container.DHKEMPrivateKey(cek)
 	require.NoError(t, err)
-	return Retrieval{EntryID: testEntryID, AgentID: testAgentID, Target: storeTarget, CredentialType: constants.CredentialTypeJWT,
+	return Retrieval{WorkloadID: testWorkloadID, ClientID: testClientID, Target: storeTarget, CredentialType: constants.CredentialTypeJWT,
 			FreshnessKind: constants.FreshnessKindPresentNonce, FreshnessElement: init.Handle, CEKPub: cekPub, Evidence: []byte{0xd2, 0x84},
 			EvidenceProfile: psaTokenMediaType, BindingMethod: constants.BindingMethod, BindingHash: constants.BindingHash},
 		container.Expect{Target: storeTarget, Handle: init.Handle, CEK: recipient, CEKPub: cekPub}
@@ -113,18 +113,18 @@ func (x *releaseTest) retrieval(t *testing.T) (Retrieval, container.Expect) {
 
 func TestInitiateForATargetOfTwoModes(t *testing.T) {
 	x := newReleaseTest(t)
-	init, err := x.a.Initiate(context.Background(), Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: storeTarget, CredentialType: constants.CredentialTypeX509})
+	init, err := x.a.Initiate(context.Background(), Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: storeTarget, CredentialType: constants.CredentialTypeX509})
 	require.NoError(t, err)
 	require.Equal(t, constants.CredentialAcquisitionModeEnroll, init.Mode)
 	require.NotEmpty(t, init.AcceptableCSK)
 
-	init, err = x.a.Initiate(context.Background(), Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: storeTarget, CredentialType: constants.CredentialTypeJWT})
+	init, err = x.a.Initiate(context.Background(), Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: storeTarget, CredentialType: constants.CredentialTypeJWT})
 	require.NoError(t, err)
 	require.Equal(t, constants.CredentialAcquisitionModeRetrieve, init.Mode)
 	require.Len(t, init.Handle, 32)
 	require.Equal(t, []string{container.AcceptableMLKEM768P256, container.AcceptableDHKEMP256}, init.AcceptableCEK)
 
-	_, err = x.a.Initiate(context.Background(), Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: storeTarget, CredentialType: constants.CredentialTypeAPIKey})
+	_, err = x.a.Initiate(context.Background(), Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: storeTarget, CredentialType: constants.CredentialTypeAPIKey})
 	requireStatus(t, err, codes.Unimplemented, "is not supported for Target")
 }
 
