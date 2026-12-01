@@ -34,7 +34,7 @@ type Config struct {
 	AcceptableEvidence []string `hcl:"acceptable_evidence" json:"acceptable_evidence,omitempty"`
 
 	// EARMaxAge is how old Attestation Results may be: a duration with its unit,
-	// as Go writes it, for example 2m or 90s; the default is 2m.
+	// as Go writes it, for example 120s or 2m; the default is 120s.
 	EARMaxAge string `hcl:"ear_max_age" json:"ear_max_age,omitempty"`
 
 	// EARSkew is how far in the future Attestation Results may be dated: a
@@ -86,8 +86,8 @@ type TargetConfig struct {
 	FreshnessKind constants.FreshnessKind `hcl:"freshness_kind" json:"freshness_kind,omitempty"`
 
 	// ExpiresIn is the lifetime of a Freshness Handle: a duration with its unit,
-	// for example 5m or 300s; the default is 5m, and TACRA recommends at least
-	// 1m.
+	// for example 300s; the default is 300s, and TACRA recommends at least
+	// 60s.
 	ExpiresIn string `hcl:"expires_in" json:"expires_in,omitempty"`
 
 	// Verifiers names the Verifiers whose Attestation Results the policy
@@ -111,18 +111,20 @@ type TargetConfig struct {
 	// AllowAnyMeasurement admits any affirming Attestation Results whatever
 	// the launch measurement. For bring-up only.
 	AllowAnyMeasurement bool `hcl:"allow_any_measurement" json:"allow_any_measurement,omitempty"`
-	// RetrieveCredentialTypes lists, for a Target in enroll mode, the
-	// Credential Types that the same Target releases by Retrieval, under the
-	// Verifiers and the launch measurements of the Target. A Workload that
-	// names one of them at initiation is answered in retrieve mode. The Secret
-	// Vault must be one that this Server reads itself.
+	// RetrieveCredentialTypes makes a Target in enroll mode serve both modes:
+	// it lists the Credential Types that the Target releases from the Secret
+	// Vault. A request that names one of them is answered in retrieve mode, and
+	// every other request in enroll mode. The Verifiers and the launch
+	// measurements of the Target apply to both. The Secret Vault must be one
+	// that this Server reads itself.
 	RetrieveCredentialTypes []constants.CredentialType `hcl:"retrieve_credential_types" json:"retrieve_credential_types,omitempty"`
 	// SecretPath is, in a Secret Vault that this Server reads itself, the path
 	// of the credential that Retrieval releases for the Target.
 	SecretPath string `hcl:"secret_path" json:"secret_path,omitempty"`
 	// AcceptableCEKSuites lists the suites of the hpke-base container that this
 	// Server seals a retrieved credential under, when it reads the Secret
-	// Vault itself. The default is both suites of the container.
+	// Vault itself. The default is the two suites of the container:
+	// MLKEM768-P256 and DHKEM(P-256), each with HKDF-SHA256 and AES-256-GCM.
 	AcceptableCEKSuites []string `hcl:"acceptable_cek" json:"acceptable_cek,omitempty"`
 	// CertificateName is the name that the configured Credential Authority
 	// certifies for a Workload enrolled for the Target: the common name and the
@@ -130,7 +132,7 @@ type TargetConfig struct {
 	// the CSR does not choose it.
 	CertificateName string `hcl:"certificate_name" json:"certificate_name,omitempty"`
 	// CertificateValidity is how long such a certificate is valid: a duration
-	// with its unit, for example 1h; the default is 1h.
+	// with its unit, for example 3600s; the default is 3600s.
 	CertificateValidity string `hcl:"certificate_validity" json:"certificate_validity,omitempty"`
 }
 
@@ -234,8 +236,9 @@ type Policy struct {
 	// whose Secret Vault this Server reads itself.
 	SecretPath          string
 	AcceptableCEKSuites []string
-	// Retrieve is, for a Target in enroll mode, the policy under which the same
-	// Target releases other Credential Types by Retrieval, or nil.
+	// Retrieve is set for a Target that serves both modes: the policy for the
+	// Credential Types that the Target releases by Retrieval
+	// (retrieve_credential_types). It is nil for a Target that serves one mode.
 	Retrieve *Policy
 	// CertificateName and CertificateValidity are what the configured
 	// Credential Authority certifies for the Target.

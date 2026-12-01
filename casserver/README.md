@@ -105,12 +105,13 @@ credential_acquisition {
 `deploy/config/demo/spire-server/server.conf` and
 `deploy/config/demo/est-server/estserver.json`.
 
-Every duration is a string with its unit: `2m`, `90s`.
+Every duration is a string with its unit, as Go reads it: `120s`, `2m` and
+`1h30m` are all accepted. This document writes every duration in seconds.
 
 | `credential_acquisition` | Description | Default |
 | --- | --- | --- |
-| `acceptable_evidence` | The Evidence formats the plug-in forwards, by media type | required |
-| `ear_max_age` | How old Attestation Results may be | `2m` |
+| `acceptable_evidence` | The Evidence formats the plug-in forwards, by media type | none: required |
+| `ear_max_age` | How old Attestation Results may be | `120s` |
 | `ear_skew` | How far in the future Attestation Results may be dated | `5s` |
 | `client_cert_path`, `client_key_path` | The certificate and key the plug-in presents to the Verifiers and the Secret Vault when they require mutual TLS | none |
 | `platform_rule_path` | The JSON file with the platform rule, see below | none: only the debug and migration bits of the guest policy of SEV-SNP are refused |
@@ -125,7 +126,7 @@ Every duration is a string with its unit: `2m`, `90s`.
 | `kind` | The kind of Verifier, how the plug-in sends it Evidence and reads its Attestation Results: `veraison`, the default and the only kind for now |
 | `url` | The base URL of the API of the Verifier; for `veraison`, its challenge-response API |
 | `ca_path` | The certificate of the CA that signed the TLS certificate of the Verifier |
-| `provider` | The TSM report provider of the Evidence this Verifier appraises: `sev_guest` or `tdx_guest` |
+| `provider` | The TSM report provider of the Evidence this Verifier appraises. One value: `sev_guest` or `tdx_guest`. A Verifier that appraises both is configured under two names, one for each provider |
 | `evidence_media_types` | The media types of the Evidence this Verifier appraises when the Evidence is not a TSM report, `application/psa-attestation-token` for example; `provider` or `evidence_media_types` is required |
 | `ear_key_path` | For `veraison`: the public key that signs the Attestation Results, an EC P-256 JWK or a PEM public key, provisioned |
 | `submods` | For `veraison`: the EAR submodules it speaks for, each of a platform family: `SEVSNP`, `TDX` or `PSA_IOT` |
@@ -136,19 +137,19 @@ a TSM report, the Verifier for the provider of the report.
 
 | `target` | Description | Default |
 | --- | --- | --- |
-| `mode` | `enroll` or `retrieve` | required |
+| `mode` | One value: `enroll` or `retrieve`. A Target in enroll mode that names `retrieve_credential_types` serves both modes | none: required |
 | `credential_types` | The Credential Types served for this Target; Enrollment serves `x509` and `wic` | `x509` in enroll mode |
 | `freshness_kind` | The Freshness Kind; the plug-in issues `present-nonce` Handles | `present-nonce` |
-| `expires_in` | The lifetime of a Freshness Handle; TACRA recommends at least `1m` | `5m` |
-| `verifiers` | The Verifiers whose Attestation Results are accepted for this Target | required, except in retrieve mode under the Background Check RATS model |
+| `expires_in` | The lifetime of a Freshness Handle; TACRA recommends at least `60s` | `300s` |
+| `verifiers` | The Verifiers whose Attestation Results are accepted for this Target | none: required, except in retrieve mode under the Background Check RATS model |
 | `acceptable_csk` | The CSK algorithms accepted in Enrollment; `ecdsa-p256-sha256` is supported | all supported |
-| `measurements` | The launch measurements admitted, as hex, or `allow_any_measurement = true` to leave that decision to the Verifier | one of the two is required in enroll mode, and in retrieve mode with a Secret Vault that the plug-in reads itself |
+| `measurements` | The launch measurements admitted, as hex, or `allow_any_measurement = true` to leave that decision to the Verifier | none: one of the two is required in enroll mode, and in retrieve mode with a Secret Vault that the plug-in reads itself |
 | `rats_model` | For retrieve mode with a Secret Vault of kind `json`: `passport` or `background-check` | `background-check` |
-| `retrieve_credential_types` | For enroll mode: the Credential Types that the same Target releases by Retrieval, under the same Verifiers and launch measurements. A Workload that names one of them at initiation is answered in retrieve mode. It needs a Secret Vault that the plug-in reads itself | none |
-| `secret_path` | With a Secret Vault that the plug-in reads itself: the path of the credential that Retrieval releases for the Target | required there |
-| `acceptable_cek` | With such a Secret Vault: the suites of the hpke-base container that the plug-in seals under | both suites of the container |
-| `certificate_name` | With a `credential_authority`: the name that it certifies for a Workload enrolled for the Target, as the common name and the DNS name of the certificate. The CSR does not choose the name | required there |
-| `certificate_validity` | With a `credential_authority`: how long such a certificate is valid | `1h` |
+| `retrieve_credential_types` | For a Target that serves both modes: the Credential Types that the Target releases from the Secret Vault, `jwt` for example. A request that names one of them is answered in retrieve mode, and every other request in enroll mode. The Verifiers and the launch measurements of the Target apply to both. The Secret Vault must be one that the plug-in reads itself | none: the Target serves one mode |
+| `secret_path` | With a Secret Vault that the plug-in reads itself: the path of the credential that Retrieval releases for the Target | none: required with such a Secret Vault |
+| `acceptable_cek` | With such a Secret Vault: the suites of the hpke-base container that the plug-in seals under | the two suites of the container: `MLKEM768-P256+HKDF-SHA256+AES-256-GCM` and `DHKEM(P-256, HKDF-SHA256)+HKDF-SHA256+AES-256-GCM` |
+| `certificate_name` | With a `credential_authority`: the name that it certifies for a Workload enrolled for the Target, as the common name and the DNS name of the certificate. The CSR does not choose the name | none: required with a `credential_authority` |
+| `certificate_validity` | With a `credential_authority`: how long such a certificate is valid | `3600s` |
 
 | `secret_vault` | Description |
 | --- | --- |
@@ -273,17 +274,18 @@ names in the refusal.
 
 ## Refusals
 
-The plug-in answers a refusal with the gRPC code that names its reason.
+The plug-in answers a refusal with the gRPC code that names its reason. The
+number of each code is the one gRPC assigns.
 
 | Code | When |
 | --- | --- |
-| `InvalidArgument` | A malformed request: a call of the enroll mode for a Target in retrieve mode or the reverse, a Credential Type not defined by TACRA, a Freshness Kind or Handle that does not match the initiation, a binding or an Evidence format not accepted, a malformed CSR or one of another algorithm, a CEKpub of a suite not accepted |
-| `NotFound` | A Target this CAS Server does not serve, or a Secret Vault that holds no credential for the Target |
-| `Unimplemented` | A Credential Type this CAS Server does not serve for the Target, named with the ones it serves |
-| `PermissionDenied` | Remote Attestation failed: Attestation Results not affirming, not signed by a Verifier of the policy, or reporting another nonce; a launch not admitted; the platform rule refused |
-| `Unavailable` | No Verifier, Secret Vault or Credential Authority could be reached, or none is configured for the call |
-| `ResourceExhausted` | The Secret Vault asked the CAS Server to slow down |
-| `Internal` | A failure inside the plug-in, or a Secret Vault answer that breaks the contract |
+| `InvalidArgument` (3) | A malformed request: a call of the enroll mode for a Target in retrieve mode or the reverse, a Credential Type not defined by TACRA, a Freshness Kind or Handle that does not match the initiation, a binding or an Evidence format not accepted, a malformed CSR or one of another algorithm, a CEKpub of a suite not accepted |
+| `NotFound` (5) | A Target this CAS Server does not serve, or a Secret Vault that holds no credential for the Target |
+| `Unimplemented` (12) | A Credential Type this CAS Server does not serve for the Target, named with the ones it serves |
+| `PermissionDenied` (7) | Remote Attestation failed: Attestation Results not affirming, not signed by a Verifier of the policy, or reporting another nonce; a launch not admitted; the platform rule refused |
+| `Unavailable` (14) | No Verifier, Secret Vault or Credential Authority could be reached, or none is configured for the call |
+| `ResourceExhausted` (8) | The Secret Vault asked the CAS Server to slow down |
+| `Internal` (13) | A failure inside the plug-in, or a Secret Vault answer that breaks the contract |
 
 A refusal of a Secret Vault of kind `json` is relayed with the gRPC code of its
 HTTP status and the reason it gives.
