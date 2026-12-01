@@ -63,7 +63,7 @@ func main() {
 			fail("CAI_TRACE_DIR: %v", err)
 		}
 		dialOptions = append(dialOptions, grpc.WithChainUnaryInterceptor(record))
-		fmt.Printf("the calls of CAAPI are recorded in %s\n", dir)
+		fmt.Printf("CAAPI calls are recorded in %s\n", dir)
 	}
 	inner, conn, err := cai.Dial(caapiAddr, plugin, dialOptions...)
 	if err != nil {
@@ -94,7 +94,7 @@ func newPlugin(name string) (platform.Plugin, error) {
 	case "tdx":
 		return platform.NewTDX()
 	default:
-		return nil, fmt.Errorf("CAI_PLATFORM is %q; the platforms are simulated, sev-snp and tdx", name)
+		return nil, fmt.Errorf("CAI_PLATFORM is %q; allowed platforms are 'simulated', 'sev-snp' and 'tdx'", name)
 	}
 }
 
@@ -111,7 +111,7 @@ func newSimulated() (platform.Plugin, error) {
 		}
 		opts = append(opts, sim.WithAttestationKey(key))
 	} else {
-		fmt.Println("CAI_SIM_ATTESTATION_KEY is not set: the simulated platform signs with a new Attestation Key")
+		fmt.Println("CAI_SIM_ATTESTATION_KEY is not set: the simulated platform signs with a self-generated Attestation Key")
 	}
 	plugin, err := sim.NewSimulated(opts...)
 	if err != nil {

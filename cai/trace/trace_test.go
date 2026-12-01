@@ -107,7 +107,7 @@ func newExchange(t *testing.T) *exchange {
 	if err != nil {
 		t.Fatal(err)
 	}
-	measurement := sha256.Sum256([]byte("the program of the sidecar"))
+	measurement := sha256.Sum256([]byte("the sidecar implementation"))
 	plugin, err := sim.NewSimulated(sim.WithAttestationKey(key), sim.WithMeasurement(measurement[:]))
 	if err != nil {
 		t.Fatal(err)
@@ -139,7 +139,7 @@ func newExchange(t *testing.T) *exchange {
 		t.Fatal(err)
 	}
 
-	// The CEK and CEKpub as the CAI library makes them for the hybrid suite.
+	// The CEK and CEKpub as the CAI library generates them for the hybrid suite.
 	cek, err := plugin.GenerateCEK(platform.EncryptionAlgorithmMLKEM768P256)
 	if err != nil {
 		t.Fatal(err)

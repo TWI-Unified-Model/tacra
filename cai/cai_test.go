@@ -205,7 +205,7 @@ func TestAcquireCredentialRetrieveRefusals(t *testing.T) {
 			},
 		},
 		{
-			name: "octets that are no container", algorithm: EncryptionAlgorithmECDHP256, expected: ErrUnwrap,
+			name: "octets that are not a valid container", algorithm: EncryptionAlgorithmECDHP256, expected: ErrUnwrap,
 			answer: func(*testing.T, *caapiv1.RetrieveCredentialRequest) []byte { return []byte("not a container") },
 		},
 		{

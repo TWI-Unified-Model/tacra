@@ -1,8 +1,8 @@
 // Command caapi-trace reports the calls of CAAPI that a CAI sidecar recorded
 // (CAI_TRACE_DIR): what the sidecar asked and what the CAS Client answered.
 // For a PSA attestation token it computes the TACRA binding value from the
-// request and compares it with the nonce of the token, and with the public
-// Attestation Key of the platform it verifies the signature of the token.
+// request and compares it with the nonce of the token, and it verifies the
+// signature of the token with the public Attestation Key of the platform.
 //
 //	caapi-trace [-after N] [-attestation-key FILE] [-reference-measurement HEX] [-indent TEXT] DIRECTORY
 //
@@ -19,7 +19,7 @@ import (
 )
 
 func main() {
-	after := flag.Int("after", 0, "report the records after this many")
+	after := flag.Int("after", 0, "the number of records to skip: the first N records are not reported")
 	keyPath := flag.String("attestation-key", "", "public Attestation Key of the platform, PEM")
 	reference := flag.String("reference-measurement", "", "the measurement that the Verifier holds as the Reference Value, hex")
 	indent := flag.String("indent", "", "text written before every line")
