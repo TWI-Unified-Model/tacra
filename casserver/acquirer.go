@@ -196,7 +196,8 @@ func (a *Acquirer) Initiate(ctx context.Context, in Initiation) (*InitiationResu
 		case vi.FreshnessKind != constants.FreshnessKindPresentNonce:
 			return nil, status.Errorf(codes.Unavailable, "the Secret Vault answered Freshness Kind %q; this Server supports present-nonce", vi.FreshnessKind)
 		case len(handle) < constants.PresentNonceHandleMinimumOctets || len(handle) > constants.PresentNonceHandleMaximumOctets:
-			return nil, status.Errorf(codes.Unavailable, "the Secret Vault answered a Handle of %d octets", len(handle))
+			return nil, status.Errorf(codes.Unavailable, "the Secret Vault answered a Handle of %d octets; a present-nonce Handle has %d to %d octets",
+				len(handle), constants.PresentNonceHandleMinimumOctets, constants.PresentNonceHandleMaximumOctets)
 		case len(vi.AcceptableCEK) == 0:
 			return nil, status.Error(codes.Unavailable, "the Secret Vault answered no acceptable_cek")
 		}
@@ -241,8 +242,10 @@ type EnrollmentResult struct {
 	Family      string
 	Measurement []byte
 	IssuedAt    time.Time
-	// Waived is what the platform rule admitted the Attestation Results
-	// without, one line per named waiver it applied, for the record.
+	// Waived lists the waivers of the platform rule that were applied to admit
+	// the Attestation Results: each line names a requirement of the rule that
+	// the platform does not meet and that the rule allows to waive. It is kept
+	// for the record.
 	Waived []string
 	// CertificateName and CertificateValidity are what the policy for the
 	// Target has the configured Credential Authority certify.

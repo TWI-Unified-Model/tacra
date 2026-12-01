@@ -34,7 +34,7 @@ type credentialAuthority interface {
 }
 
 // stepCAKind is the name of the kind of Credential Authority: step-ca, the
-// default and the one kind for now.
+// default and the only kind for now.
 const stepCAKind = "step-ca"
 
 func validateCredentialAuthority(c *CredentialAuthorityConfig) error {

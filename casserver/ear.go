@@ -14,10 +14,10 @@ import (
 
 // Refusals of Attestation Results.
 var (
-	ErrEARSignature     = errors.New("the Attestation Results are not signed by the key provisioned for the Verifier that returned them")
-	ErrEARProfile       = errors.New("the Attestation Results name a profile that is not the one the kind of the Verifier issues")
+	ErrEARSignature     = errors.New("the Attestation Results are not signed by the key provisioned for the issuing Verifier")
+	ErrEARProfile       = errors.New("the Attestation Results do not match the profile expected of the issuing Verifier")
 	ErrEAROutsideWindow = errors.New("the Attestation Results were issued outside the accepted time window, too long ago or in the future")
-	ErrEARNonce         = errors.New("the Attestation Results report a nonce that is not the binding value")
+	ErrEARNonce         = errors.New("the Attestation Results report a nonce that does not match the binding value")
 	ErrEARNotAffirming  = errors.New("the Verifier did not affirm the Evidence")
 	ErrEARMalformed     = errors.New("the Attestation Results are malformed")
 )

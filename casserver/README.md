@@ -39,8 +39,8 @@ empty.
 
 ## Who decides what
 
-The Verifier owns the appraisal of the Evidence. Its reference values say which
-launches it knows; its policy says what is affirming. The plug-in configures no
+The Verifier owns the appraisal of the Evidence. Its reference values and
+policy determine what Evidence it treats as valid. The plug-in configures no
 part of that policy: it is provisioned at the Verifier.
 
 The plug-in configures two things. First, which Verifiers it trusts and for
@@ -51,7 +51,7 @@ submodules it speaks for. Attestation Results signed by any other key, or
 older than `ear_max_age`, or without the binding value as their nonce, are
 refused. Second, its own policy as the Relying Party, for each Target: the
 mode, the Credential Types, the Freshness Kind, the CSK algorithms, the
-Verifiers whose results count, the launch measurements admitted, and the
+Verifiers whose results are accepted, the launch measurements admitted, and the
 platform rule.
 
 A Secret Vault of kind `json` keeps a Relying Party policy of its own, and the
@@ -101,7 +101,7 @@ credential_acquisition {
 }
 ```
 
-`deploy/demo.sh up` writes both spellings for the demonstration in simulation:
+`deploy/demo.sh up` writes both variants for the demonstration in simulation:
 `deploy/config/demo/spire-server/server.conf` and
 `deploy/config/demo/est-server/estserver.json`.
 
@@ -122,7 +122,7 @@ Every duration is a string with its unit: `2m`, `90s`.
 
 | `verifier` | Description |
 | --- | --- |
-| `kind` | The kind of Verifier, how the plug-in sends it Evidence and reads its Attestation Results: `veraison`, the default and the one kind for now |
+| `kind` | The kind of Verifier, how the plug-in sends it Evidence and reads its Attestation Results: `veraison`, the default and the only kind for now |
 | `url` | The base URL of the API of the Verifier; for `veraison`, its challenge-response API |
 | `ca_path` | The certificate of the CA that signed the TLS certificate of the Verifier |
 | `provider` | The TSM report provider of the Evidence this Verifier appraises: `sev_guest` or `tdx_guest` |
@@ -140,7 +140,7 @@ a TSM report, the Verifier for the provider of the report.
 | `credential_types` | The Credential Types served for this Target; Enrollment serves `x509` and `wic` | `x509` in enroll mode |
 | `freshness_kind` | The Freshness Kind; the plug-in issues `present-nonce` Handles | `present-nonce` |
 | `expires_in` | The lifetime of a Freshness Handle; TACRA recommends at least `1m` | `5m` |
-| `verifiers` | The Verifiers whose Attestation Results count for this Target | required, except in retrieve mode under the Background Check RATS model |
+| `verifiers` | The Verifiers whose Attestation Results are accepted for this Target | required, except in retrieve mode under the Background Check RATS model |
 | `acceptable_csk` | The CSK algorithms accepted in Enrollment; `ecdsa-p256-sha256` is supported | all supported |
 | `measurements` | The launch measurements admitted, as hex, or `allow_any_measurement = true` to leave that decision to the Verifier | one of the two is required in enroll mode, and in retrieve mode with a Secret Vault that the plug-in reads itself |
 | `rats_model` | For retrieve mode with a Secret Vault of kind `json`: `passport` or `background-check` | `background-check` |
@@ -165,7 +165,7 @@ Credential Type of TACRA; `value`, the credential as text; and, optionally,
 
 | `credential_authority` | Description |
 | --- | --- |
-| `kind` | The kind of Credential Authority: `step-ca`, the default and the one kind for now |
+| `kind` | The kind of Credential Authority: `step-ca`, the default and the only kind for now |
 | `url` | The base URL of the Credential Authority |
 | `ca_path` | The root certificate under which the Credential Authority serves TLS |
 | `provisioner` | For `step-ca`: the name of the JWK provisioner that the plug-in requests certificates as; required |

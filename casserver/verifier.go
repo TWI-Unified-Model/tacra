@@ -67,7 +67,7 @@ type resultsWindow struct {
 	now    func() time.Time
 }
 
-// verifierKinds lists the kinds: the Veraison kind, veraison, the one kind for now.
+// verifierKinds lists the kinds: the Veraison kind, veraison, the only kind for now.
 var verifierKinds = []verifierKind{veraisonKind{}}
 
 // defaultVerifierKind is the kind of a Verifier whose configuration names

@@ -117,6 +117,15 @@ func TestInitiate(t *testing.T) {
 		_, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testVaultTarget})
 		requireStatus(t, err, codes.PermissionDenied, "unsupported-target: not served")
 	})
+	t.Run("a Handle of the Secret Vault outside the bounds of TACRA", func(t *testing.T) {
+		x.vault.mu.Lock()
+		handle := x.vault.handle
+		x.vault.handle = []byte("8 octets")
+		x.vault.mu.Unlock()
+		defer func() { x.vault.mu.Lock(); x.vault.handle = handle; x.vault.mu.Unlock() }()
+		_, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testVaultTarget})
+		requireStatus(t, err, codes.Unavailable, "the Secret Vault answered a Handle of 8 octets; a present-nonce Handle has 16 to 64 octets")
+	})
 }
 
 func TestEnroll(t *testing.T) {
@@ -168,7 +177,7 @@ func TestEnroll(t *testing.T) {
 		e := enrollment(handle)
 		e.CredentialType = "jwt"
 		_, err := x.a.Enroll(ctx, e)
-		requireStatus(t, err, codes.PermissionDenied, "the Attestation Results are not signed by the key provisioned for the Verifier that returned them")
+		requireStatus(t, err, codes.PermissionDenied, "the Attestation Results are not signed by the key provisioned for the issuing Verifier")
 	})
 	t.Run("a Handle is single use", func(t *testing.T) {
 		handle := initiate(t, "x509", "")
@@ -246,7 +255,7 @@ func TestEnroll(t *testing.T) {
 		defer x.restoreVerifier(t)
 		handle := initiate(t, "x509", "")
 		_, err := x.a.Enroll(ctx, enrollment(handle))
-		requireStatus(t, err, codes.PermissionDenied, "the Attestation Results report a nonce that is not the binding value")
+		requireStatus(t, err, codes.PermissionDenied, "the Attestation Results report a nonce that does not match the binding value")
 	})
 	t.Run("a launch measurement not admitted", func(t *testing.T) {
 		h := gcpMilan()

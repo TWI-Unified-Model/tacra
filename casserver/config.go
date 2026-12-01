@@ -153,7 +153,7 @@ type TargetConfig struct {
 // enroll mode.
 type CredentialAuthorityConfig struct {
 	// CredentialAuthorityKind is the kind of Credential Authority: step-ca,
-	// the default and the one kind for now.
+	// the default and the only kind for now.
 	CredentialAuthorityKind string `hcl:"kind" json:"kind,omitempty"`
 	// URL is the base URL of the Credential Authority.
 	URL string `hcl:"url" json:"url,omitempty"`
@@ -172,7 +172,7 @@ type CredentialAuthorityConfig struct {
 type VerifierConfig struct {
 	// VerifierKind is the kind of Verifier: how the Server sends it Evidence
 	// and reads its Attestation Results. The Veraison kind, veraison, is the
-	// default and the one kind for now.
+	// default and the only kind for now.
 	VerifierKind string `hcl:"kind" json:"kind,omitempty"`
 
 	// URL is the base URL of the API of the Verifier: for the Veraison kind,
@@ -259,7 +259,7 @@ type Policy struct {
 }
 
 // Validate returns the parsed policies of a correct configuration, and the
-// first error it finds otherwise.
+// first error it encounters otherwise.
 func (c *Config) Validate() (map[string]*Policy, error) {
 	if len(c.Target) == 0 {
 		return nil, errors.New("credential_acquisition: at least one Target is required")
