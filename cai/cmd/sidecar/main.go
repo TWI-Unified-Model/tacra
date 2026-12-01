@@ -12,12 +12,14 @@
 //	                         that it makes, one file for each; nothing secret crosses
 //	                         CAAPI, and the command caapi-trace reports the records
 //
-// With the argument -measurement the sidecar prints the measurement that the
-// simulated platform reports for this program, and exits.
+// With the flag -measurement the sidecar prints the measurement that the
+// simulated platform reports for this program, and exits. The flags are read
+// with the flag package, so --measurement says the same.
 package main
 
 import (
 	"encoding/hex"
+	"flag"
 	"fmt"
 	"net"
 	"os"
@@ -33,7 +35,9 @@ import (
 )
 
 func main() {
-	if len(os.Args) == 2 && os.Args[1] == "-measurement" {
+	measure := flag.Bool("measurement", false, "print the measurement of this program, as the simulated platform reports it, and exit")
+	flag.Parse()
+	if *measure {
 		measurement, err := sim.MeasureProgram()
 		if err != nil {
 			fail("measurement: %v", err)
