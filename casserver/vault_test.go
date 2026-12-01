@@ -39,11 +39,11 @@ func newMockVault(t *testing.T) *mockVault {
 			return
 		}
 		_ = json.NewEncoder(w).Encode(vaultInitiation{
-			FreshnessKind:    constants.FreshnessKindPresentNonce,
-			Handle:           base64.RawURLEncoding.EncodeToString(f.handle),
-			ExpiresInSeconds: 120,
-			Mode:             constants.CredentialAcquisitionModeRetrieve,
-			AcceptableCEK:    []string{"DHKEM(P-256, HKDF-SHA256)+HKDF-SHA256+AES-256-GCM"},
+			FreshnessKind:       constants.FreshnessKindPresentNonce,
+			Handle:              base64.RawURLEncoding.EncodeToString(f.handle),
+			ExpiresInSeconds:    120,
+			Mode:                constants.CredentialAcquisitionModeRetrieve,
+			AcceptableCEKSuites: []string{"DHKEM(P-256, HKDF-SHA256)+HKDF-SHA256+AES-256-GCM"},
 		})
 	})
 	mux.HandleFunc("POST /tacra/v1/retrieve", func(w http.ResponseWriter, r *http.Request) {

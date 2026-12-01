@@ -50,7 +50,7 @@ func newAcquirerTest(t *testing.T) *acquirerTest {
 	log, _ := test.NewNullLogger()
 	policies := map[string]*Policy{
 		testTarget: {Name: testTarget, Mode: constants.CredentialAcquisitionModeEnroll, CredentialTypes: []constants.CredentialType{constants.CredentialTypeX509}, FreshnessKind: constants.FreshnessKindPresentNonce,
-			ExpiresIn: 5 * time.Minute, Verifiers: []string{"veraison"}, AcceptableCSK: []string{"ecdsa-p256-sha256"},
+			ExpiresIn: 5 * time.Minute, Verifiers: []string{"veraison"}, AcceptableCSKAlgorithms: []string{"ecdsa-p256-sha256"},
 			Measurements: [][]byte{testMeasurement}},
 		testVaultTarget: {Name: testVaultTarget, Mode: constants.CredentialAcquisitionModeRetrieve, CredentialTypes: []constants.CredentialType{constants.CredentialTypeJWT}, FreshnessKind: constants.FreshnessKindPresentNonce,
 			ExpiresIn: 5 * time.Minute, RATSModel: constants.RATSModelBackgroundCheck},
@@ -80,8 +80,8 @@ func TestInitiate(t *testing.T) {
 		require.Equal(t, constants.FreshnessKindPresentNonce, res.FreshnessKind)
 		require.Len(t, res.Handle, 32)
 		require.Equal(t, uint32(300), res.ExpiresInSeconds)
-		require.Equal(t, []string{"ecdsa-p256-sha256"}, res.AcceptableCSK)
-		require.Empty(t, res.AcceptableCEK)
+		require.Equal(t, []string{"ecdsa-p256-sha256"}, res.AcceptableCSKAlgorithms)
+		require.Empty(t, res.AcceptableCEKSuites)
 		require.Equal(t, []string{testProfile}, res.AcceptableEvidence)
 	})
 	t.Run("retrieve Target: the Secret Vault originates the Handle", func(t *testing.T) {
@@ -90,7 +90,7 @@ func TestInitiate(t *testing.T) {
 		require.Equal(t, constants.CredentialAcquisitionModeRetrieve, res.Mode)
 		require.Equal(t, x.vault.handle, res.Handle)
 		require.Equal(t, uint32(120), res.ExpiresInSeconds)
-		require.Equal(t, []string{"DHKEM(P-256, HKDF-SHA256)+HKDF-SHA256+AES-256-GCM"}, res.AcceptableCEK)
+		require.Equal(t, []string{"DHKEM(P-256, HKDF-SHA256)+HKDF-SHA256+AES-256-GCM"}, res.AcceptableCEKSuites)
 		require.Equal(t, map[string]string{"target": testVaultTarget, "credential_type": "jwt", "credential_hint": "billing"}, x.vault.lastInitiate)
 	})
 	t.Run("missing Target", func(t *testing.T) {

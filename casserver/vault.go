@@ -122,15 +122,16 @@ type vaultRefusal struct {
 func (e *vaultRefusal) Error() string { return fmt.Sprintf("Secret Vault: %s: %s", e.Code, e.Detail) }
 
 // vaultInitiation is what the Secret Vault answers at initiation, a byte
-// string as unpadded base64url.
+// string as unpadded base64url. It names the CEK suites that the Secret Vault
+// seals under; CSK algorithms belong to Enrollment, and the answer of a
+// Secret Vault carries none.
 type vaultInitiation struct {
-	FreshnessKind    constants.FreshnessKind             `json:"freshness_kind"`
-	Handle           string                              `json:"handle,omitempty"`
-	ExpiresInSeconds int                                 `json:"expires_in,omitempty"` // the lifetime of the Handle, in seconds
-	MaxAgeSeconds    int                                 `json:"max_age,omitempty"`    // how old the Evidence may be, in seconds
-	Mode             constants.CredentialAcquisitionMode `json:"mode"`
-	AcceptableCSK    []string                            `json:"acceptable_csk,omitempty"`
-	AcceptableCEK    []string                            `json:"acceptable_cek,omitempty"`
+	FreshnessKind       constants.FreshnessKind             `json:"freshness_kind"`
+	Handle              string                              `json:"handle,omitempty"`
+	ExpiresInSeconds    int                                 `json:"expires_in,omitempty"` // the lifetime of the Handle, in seconds
+	MaxAgeSeconds       int                                 `json:"max_age,omitempty"`    // how old the Evidence may be, in seconds
+	Mode                constants.CredentialAcquisitionMode `json:"mode"`
+	AcceptableCEKSuites []string                            `json:"acceptable_cek,omitempty"`
 }
 
 // vaultRetrieval is the attest-retrieve request as the conduit forwards it

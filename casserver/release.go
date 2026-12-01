@@ -36,7 +36,7 @@ func (a *Acquirer) release(ctx context.Context, p *Policy, in Retrieval, profile
 	if err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "%v", err)
 	}
-	if !slices.ContainsFunc(p.AcceptableCEK, func(token string) bool {
+	if !slices.ContainsFunc(p.AcceptableCEKSuites, func(token string) bool {
 		accepted, ok := container.SuiteOf(token)
 		return ok && accepted == suite
 	}) {

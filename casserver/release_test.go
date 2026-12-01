@@ -82,11 +82,11 @@ func newReleaseTest(t *testing.T) *releaseTest {
 	verifiers := map[string]verifierClient{"psa": &veraisonVerifier{name: "psa", mediaTypes: []string{psaTokenMediaType}, url: f.server.URL,
 		client: f.server.Client(), key: &key.PublicKey, submods: []string{"PSA_IOT"}, window: window}}
 	enroll := &Policy{Name: storeTarget, Mode: constants.CredentialAcquisitionModeEnroll, CredentialTypes: []constants.CredentialType{constants.CredentialTypeX509},
-		FreshnessKind: constants.FreshnessKindPresentNonce, ExpiresIn: 5 * time.Minute, Verifiers: []string{"psa"}, AcceptableCSK: []string{"ecdsa-p256-sha256"},
+		FreshnessKind: constants.FreshnessKindPresentNonce, ExpiresIn: 5 * time.Minute, Verifiers: []string{"psa"}, AcceptableCSKAlgorithms: []string{"ecdsa-p256-sha256"},
 		Measurements: [][]byte{psaMeasurement}}
 	enroll.Retrieve = &Policy{Name: storeTarget, Mode: constants.CredentialAcquisitionModeRetrieve, CredentialTypes: []constants.CredentialType{constants.CredentialTypeJWT},
 		FreshnessKind: constants.FreshnessKindPresentNonce, ExpiresIn: 5 * time.Minute, Verifiers: []string{"psa"}, Measurements: [][]byte{psaMeasurement},
-		SecretPath: storeSecretPath, AcceptableCEK: []string{container.AcceptableMLKEM768P256, container.AcceptableDHKEMP256}}
+		SecretPath: storeSecretPath, AcceptableCEKSuites: []string{container.AcceptableMLKEM768P256, container.AcceptableDHKEMP256}}
 	log, _ := test.NewNullLogger()
 	vault := newMockHashicorpVault(t)
 	a := newAcquirer(log, map[string]*Policy{storeTarget: enroll}, []string{psaTokenMediaType}, verifiers, nil, func() time.Time { return now })
@@ -116,13 +116,13 @@ func TestInitiateForATargetOfTwoModes(t *testing.T) {
 	init, err := x.a.Initiate(context.Background(), Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: storeTarget, CredentialType: constants.CredentialTypeX509})
 	require.NoError(t, err)
 	require.Equal(t, constants.CredentialAcquisitionModeEnroll, init.Mode)
-	require.NotEmpty(t, init.AcceptableCSK)
+	require.NotEmpty(t, init.AcceptableCSKAlgorithms)
 
 	init, err = x.a.Initiate(context.Background(), Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: storeTarget, CredentialType: constants.CredentialTypeJWT})
 	require.NoError(t, err)
 	require.Equal(t, constants.CredentialAcquisitionModeRetrieve, init.Mode)
 	require.Len(t, init.Handle, 32)
-	require.Equal(t, []string{container.AcceptableMLKEM768P256, container.AcceptableDHKEMP256}, init.AcceptableCEK)
+	require.Equal(t, []string{container.AcceptableMLKEM768P256, container.AcceptableDHKEMP256}, init.AcceptableCEKSuites)
 
 	_, err = x.a.Initiate(context.Background(), Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: storeTarget, CredentialType: constants.CredentialTypeAPIKey})
 	requireStatus(t, err, codes.Unimplemented, "is not supported for Target")
@@ -188,7 +188,7 @@ func TestRelease(t *testing.T) {
 	})
 	t.Run("CEKpub of a suite that the Target does not accept", func(t *testing.T) {
 		x := newReleaseTest(t)
-		x.a.policies[storeTarget].Retrieve.AcceptableCEK = []string{container.AcceptableMLKEM768P256}
+		x.a.policies[storeTarget].Retrieve.AcceptableCEKSuites = []string{container.AcceptableMLKEM768P256}
 		in, _ := x.retrieval(t)
 		_, err := x.a.Retrieve(context.Background(), in)
 		requireStatus(t, err, codes.InvalidArgument, "is not acceptable for Target")
@@ -264,7 +264,7 @@ func TestConfigForATargetOfTwoModes(t *testing.T) {
 		require.Equal(t, [][]byte{psaMeasurement}, p.Retrieve.Measurements)
 		require.Equal(t, []string{"psa"}, p.Retrieve.Verifiers)
 		require.Equal(t, p.ExpiresIn, p.Retrieve.ExpiresIn)
-		require.Equal(t, []string{container.AcceptableMLKEM768P256, container.AcceptableDHKEMP256}, p.Retrieve.AcceptableCEK)
+		require.Equal(t, []string{container.AcceptableMLKEM768P256, container.AcceptableDHKEMP256}, p.Retrieve.AcceptableCEKSuites)
 	})
 	for _, tt := range []struct {
 		name   string
@@ -278,7 +278,7 @@ func TestConfigForATargetOfTwoModes(t *testing.T) {
 		{name: "a Credential Type that TACRA does not define", mutate: func(c *Config) {
 			c.Target[storeTarget].RetrieveCredentialTypes = []constants.CredentialType{"token"}
 		}, err: "is not defined by TACRA"},
-		{name: "a suite that is not of the container", mutate: func(c *Config) { c.Target[storeTarget].AcceptableCEK = []string{"RSA"} }, err: "is not a suite of the hpke-base container"},
+		{name: "a suite that is not of the container", mutate: func(c *Config) { c.Target[storeTarget].AcceptableCEKSuites = []string{"RSA"} }, err: "is not a suite of the hpke-base container"},
 		{name: "a Secret Vault that the Server does not read itself", mutate: func(c *Config) {
 			c.SecretVault = &SecretVaultConfig{URL: "https://vault.example"}
 		}, err: "needs a secret_vault that this Server reads itself"},

@@ -117,14 +117,14 @@ type Initiation struct {
 // InitiationResult is what the Workload needs to produce its key and its
 // Evidence.
 type InitiationResult struct {
-	Mode               constants.CredentialAcquisitionMode
-	FreshnessKind      constants.FreshnessKind
-	Handle             []byte
-	ExpiresInSeconds   uint32 // the lifetime of the Handle, in seconds, as the API carries it
-	MaxAgeSeconds      uint32 // how old the Evidence may be, in seconds, as the API carries it
-	AcceptableCSK      []string
-	AcceptableCEK      []string
-	AcceptableEvidence []string
+	Mode                    constants.CredentialAcquisitionMode
+	FreshnessKind           constants.FreshnessKind
+	Handle                  []byte
+	ExpiresInSeconds        uint32 // the lifetime of the Handle, in seconds, as the API carries it
+	MaxAgeSeconds           uint32 // how old the Evidence may be, in seconds, as the API carries it
+	AcceptableCSKAlgorithms []string
+	AcceptableCEKSuites     []string
+	AcceptableEvidence      []string
 }
 
 // Initiate validates the Target, the Credential Type and the Credential
@@ -159,12 +159,12 @@ func (a *Acquirer) Initiate(ctx context.Context, in Initiation) (*InitiationResu
 			return nil, status.Errorf(codes.Internal, "%v", err)
 		}
 		return &InitiationResult{
-			Mode:               constants.CredentialAcquisitionModeEnroll,
-			FreshnessKind:      constants.FreshnessKindPresentNonce,
-			Handle:             handle,
-			ExpiresInSeconds:   uint32(p.ExpiresIn / time.Second), //nolint:gosec // bounded by the configuration
-			AcceptableCSK:      slices.Clone(p.AcceptableCSK),
-			AcceptableEvidence: slices.Clone(a.evidence),
+			Mode:                    constants.CredentialAcquisitionModeEnroll,
+			FreshnessKind:           constants.FreshnessKindPresentNonce,
+			Handle:                  handle,
+			ExpiresInSeconds:        uint32(p.ExpiresIn / time.Second), //nolint:gosec // bounded by the configuration
+			AcceptableCSKAlgorithms: slices.Clone(p.AcceptableCSKAlgorithms),
+			AcceptableEvidence:      slices.Clone(a.evidence),
 		}, nil
 	case constants.CredentialAcquisitionModeRetrieve:
 		if a.store != nil {
@@ -175,12 +175,12 @@ func (a *Acquirer) Initiate(ctx context.Context, in Initiation) (*InitiationResu
 				return nil, status.Errorf(codes.Internal, "%v", err)
 			}
 			return &InitiationResult{
-				Mode:               constants.CredentialAcquisitionModeRetrieve,
-				FreshnessKind:      constants.FreshnessKindPresentNonce,
-				Handle:             handle,
-				ExpiresInSeconds:   uint32(p.ExpiresIn / time.Second), //nolint:gosec // bounded by the configuration
-				AcceptableCEK:      slices.Clone(p.AcceptableCEK),
-				AcceptableEvidence: slices.Clone(a.evidence),
+				Mode:                constants.CredentialAcquisitionModeRetrieve,
+				FreshnessKind:       constants.FreshnessKindPresentNonce,
+				Handle:              handle,
+				ExpiresInSeconds:    uint32(p.ExpiresIn / time.Second), //nolint:gosec // bounded by the configuration
+				AcceptableCEKSuites: slices.Clone(p.AcceptableCEKSuites),
+				AcceptableEvidence:  slices.Clone(a.evidence),
 			}, nil
 		}
 		if a.vault == nil {
@@ -198,7 +198,7 @@ func (a *Acquirer) Initiate(ctx context.Context, in Initiation) (*InitiationResu
 		case len(handle) < constants.PresentNonceHandleMinimumOctets || len(handle) > constants.PresentNonceHandleMaximumOctets:
 			return nil, status.Errorf(codes.Unavailable, "the Secret Vault answered a Handle of %d octets; a present-nonce Handle has %d to %d octets",
 				len(handle), constants.PresentNonceHandleMinimumOctets, constants.PresentNonceHandleMaximumOctets)
-		case len(vi.AcceptableCEK) == 0:
+		case len(vi.AcceptableCEKSuites) == 0:
 			return nil, status.Error(codes.Unavailable, "the Secret Vault answered no acceptable_cek")
 		}
 		expiresIn := p.ExpiresIn
@@ -208,12 +208,12 @@ func (a *Acquirer) Initiate(ctx context.Context, in Initiation) (*InitiationResu
 		ss.expires = a.sessions.now().Add(expiresIn)
 		a.sessions.remember(handle, ss)
 		return &InitiationResult{
-			Mode:               constants.CredentialAcquisitionModeRetrieve,
-			FreshnessKind:      constants.FreshnessKindPresentNonce,
-			Handle:             handle,
-			ExpiresInSeconds:   uint32(expiresIn / time.Second), //nolint:gosec // bounded by the answer of the Secret Vault
-			AcceptableCEK:      vi.AcceptableCEK,
-			AcceptableEvidence: slices.Clone(a.evidence),
+			Mode:                constants.CredentialAcquisitionModeRetrieve,
+			FreshnessKind:       constants.FreshnessKindPresentNonce,
+			Handle:              handle,
+			ExpiresInSeconds:    uint32(expiresIn / time.Second), //nolint:gosec // bounded by the answer of the Secret Vault
+			AcceptableCEKSuites: vi.AcceptableCEKSuites,
+			AcceptableEvidence:  slices.Clone(a.evidence),
 		}, nil
 	default:
 		return nil, status.Errorf(codes.Internal, "the policy for Target %q names the mode %q", p.Name, p.Mode)
@@ -270,7 +270,7 @@ func (a *Acquirer) Enroll(ctx context.Context, in Enrollment) (*EnrollmentResult
 	if err != nil {
 		return nil, err
 	}
-	csr, err := parseCSR(in.CSR, p.AcceptableCSK)
+	csr, err := parseCSR(in.CSR, p.AcceptableCSKAlgorithms)
 	if err != nil {
 		return nil, err
 	}

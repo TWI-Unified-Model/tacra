@@ -100,9 +100,9 @@ type TargetConfig struct {
 	// the Secret Vault.
 	RATSModel constants.RATSModel `hcl:"rats_model" json:"rats_model,omitempty"`
 
-	// AcceptableCSK lists the CSK algorithms the Credential Authority
+	// AcceptableCSKAlgorithms lists the CSK algorithms the Credential Authority
 	// accepts for enrollment (default ecdsa-p256-sha256).
-	AcceptableCSK []string `hcl:"acceptable_csk" json:"acceptable_csk,omitempty"`
+	AcceptableCSKAlgorithms []string `hcl:"acceptable_csk" json:"acceptable_csk,omitempty"`
 
 	// Measurements lists the launch measurements admitted, in hex. A
 	// measurement not listed is refused unless AllowAnyMeasurement is set.
@@ -120,10 +120,10 @@ type TargetConfig struct {
 	// SecretPath is, in a Secret Vault that this Server reads itself, the path
 	// of the credential that Retrieval releases for the Target.
 	SecretPath string `hcl:"secret_path" json:"secret_path,omitempty"`
-	// AcceptableCEK lists the suites of the hpke-base container that this
+	// AcceptableCEKSuites lists the suites of the hpke-base container that this
 	// Server seals a retrieved credential under, when it reads the Secret
 	// Vault itself. The default is both suites of the container.
-	AcceptableCEK []string `hcl:"acceptable_cek" json:"acceptable_cek,omitempty"`
+	AcceptableCEKSuites []string `hcl:"acceptable_cek" json:"acceptable_cek,omitempty"`
 	// CertificateName is the name that the configured Credential Authority
 	// certifies for a Workload enrolled for the Target: the common name and the
 	// DNS name of the certificate. The Credential Authority assigns the name;
@@ -220,20 +220,20 @@ type SecretVaultConfig struct {
 
 // Policy is the parsed policy of one Target.
 type Policy struct {
-	Name                string
-	Mode                constants.CredentialAcquisitionMode
-	CredentialTypes     []constants.CredentialType
-	FreshnessKind       constants.FreshnessKind
-	ExpiresIn           time.Duration
-	Verifiers           []string
-	AcceptableCSK       []string
-	Measurements        [][]byte
-	AllowAnyMeasurement bool
-	RATSModel           constants.RATSModel
-	// SecretPath and AcceptableCEK are those of a policy in retrieve mode
+	Name                    string
+	Mode                    constants.CredentialAcquisitionMode
+	CredentialTypes         []constants.CredentialType
+	FreshnessKind           constants.FreshnessKind
+	ExpiresIn               time.Duration
+	Verifiers               []string
+	AcceptableCSKAlgorithms []string
+	Measurements            [][]byte
+	AllowAnyMeasurement     bool
+	RATSModel               constants.RATSModel
+	// SecretPath and AcceptableCEKSuites are those of a policy in retrieve mode
 	// whose Secret Vault this Server reads itself.
-	SecretPath    string
-	AcceptableCEK []string
+	SecretPath          string
+	AcceptableCEKSuites []string
 	// Retrieve is, for a Target in enroll mode, the policy under which the same
 	// Target releases other Credential Types by Retrieval, or nil.
 	Retrieve *Policy
@@ -310,13 +310,13 @@ func (t *TargetConfig) policy(name string, c *Config) (*Policy, error) {
 		return fail("the Target name is required")
 	}
 	p := &Policy{
-		Name:                name,
-		Mode:                t.Mode,
-		CredentialTypes:     t.CredentialTypes,
-		FreshnessKind:       t.FreshnessKind,
-		Verifiers:           t.Verifiers,
-		AcceptableCSK:       t.AcceptableCSK,
-		AllowAnyMeasurement: t.AllowAnyMeasurement,
+		Name:                    name,
+		Mode:                    t.Mode,
+		CredentialTypes:         t.CredentialTypes,
+		FreshnessKind:           t.FreshnessKind,
+		Verifiers:               t.Verifiers,
+		AcceptableCSKAlgorithms: t.AcceptableCSKAlgorithms,
+		AllowAnyMeasurement:     t.AllowAnyMeasurement,
 	}
 	switch p.Mode {
 	case constants.CredentialAcquisitionModeEnroll:
@@ -334,10 +334,10 @@ func (t *TargetConfig) policy(name string, c *Config) (*Policy, error) {
 		if p.FreshnessKind != constants.FreshnessKindPresentNonce {
 			return fail("freshness_kind %q is not supported; this Server issues present-nonce Handles", p.FreshnessKind)
 		}
-		if len(p.AcceptableCSK) == 0 {
-			p.AcceptableCSK = slices.Clone(supportedCSKAlgorithms)
+		if len(p.AcceptableCSKAlgorithms) == 0 {
+			p.AcceptableCSKAlgorithms = slices.Clone(supportedCSKAlgorithms)
 		}
-		for _, alg := range p.AcceptableCSK {
+		for _, alg := range p.AcceptableCSKAlgorithms {
 			if !slices.Contains(supportedCSKAlgorithms, alg) {
 				return fail("acceptable_csk %q is not supported; supported: %v", alg, supportedCSKAlgorithms)
 			}
@@ -499,11 +499,11 @@ func (t *TargetConfig) storePolicy(p *Policy) error {
 		return errors.New("secret_path is required")
 	}
 	p.SecretPath = t.SecretPath
-	p.AcceptableCEK = slices.Clone(t.AcceptableCEK)
-	if len(p.AcceptableCEK) == 0 {
-		p.AcceptableCEK = []string{container.AcceptableMLKEM768P256, container.AcceptableDHKEMP256}
+	p.AcceptableCEKSuites = slices.Clone(t.AcceptableCEKSuites)
+	if len(p.AcceptableCEKSuites) == 0 {
+		p.AcceptableCEKSuites = []string{container.AcceptableMLKEM768P256, container.AcceptableDHKEMP256}
 	}
-	for _, suite := range p.AcceptableCEK {
+	for _, suite := range p.AcceptableCEKSuites {
 		if _, ok := container.SuiteOf(suite); !ok {
 			return fmt.Errorf("acceptable_cek %q is not a suite of the hpke-base container", suite)
 		}
