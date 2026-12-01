@@ -479,3 +479,28 @@ func TestVaultErrorCodes(t *testing.T) {
 	}
 	require.Equal(t, codes.Unavailable, status.Code(vaultError(errors.New("connection refused"))))
 }
+
+// A policy is validated when the configuration is read. One that names a mode
+// or a RATS model outside TACRA all the same is refused, not served as another.
+func TestPolicyOutsideTheModesAndTheRATSModels(t *testing.T) {
+	ctx := context.Background()
+
+	t.Run("a mode that is neither enroll nor retrieve", func(t *testing.T) {
+		x := newAcquirerTest(t)
+		x.a.policies[testTarget].Mode = "renew"
+		_, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testTarget})
+		requireStatus(t, err, codes.Internal, `the policy for Target "`+testTarget+`" names the mode "renew"`)
+	})
+	t.Run("a RATS model that is neither passport nor background-check", func(t *testing.T) {
+		x := newAcquirerTest(t)
+		res, err := x.a.Initiate(ctx, Initiation{EntryID: testEntryID, AgentID: testAgentID, Target: testVaultTarget, CredentialType: "jwt"})
+		require.NoError(t, err)
+		x.a.policies[testVaultTarget].RATSModel = "oracle"
+		_, err = x.a.Retrieve(ctx, Retrieval{
+			EntryID: testEntryID, AgentID: testAgentID, Target: testVaultTarget, CredentialType: "jwt",
+			FreshnessKind: constants.FreshnessKindPresentNonce, FreshnessElement: res.Handle, CEKPub: []byte("cek-spki"),
+			Evidence: testEvidence(t, "sev_guest"), EvidenceProfile: testProfile, BindingMethod: constants.BindingMethod, BindingHash: constants.BindingHash,
+		})
+		requireStatus(t, err, codes.Internal, `the policy for Target "`+testVaultTarget+`" names the RATS model "oracle"`)
+	})
+}

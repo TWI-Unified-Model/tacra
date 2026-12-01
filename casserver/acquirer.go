@@ -166,7 +166,7 @@ func (a *Acquirer) Initiate(ctx context.Context, in Initiation) (*InitiationResu
 			AcceptableCSK:      slices.Clone(p.AcceptableCSK),
 			AcceptableEvidence: slices.Clone(a.evidence),
 		}, nil
-	default:
+	case constants.CredentialAcquisitionModeRetrieve:
 		if a.store != nil {
 			// The Server reads the Secret Vault itself, so it originates the Handle.
 			ss.expires = a.sessions.now().Add(p.ExpiresIn)
@@ -215,6 +215,8 @@ func (a *Acquirer) Initiate(ctx context.Context, in Initiation) (*InitiationResu
 			AcceptableCEK:      vi.AcceptableCEK,
 			AcceptableEvidence: slices.Clone(a.evidence),
 		}, nil
+	default:
+		return nil, status.Errorf(codes.Internal, "the policy for Target %q names the mode %q", p.Name, p.Mode)
 	}
 }
 
@@ -376,9 +378,12 @@ func (a *Acquirer) Retrieve(ctx context.Context, in Retrieval) ([]byte, error) {
 			return nil, err
 		}
 		retrieval.EAR = results
-	default:
+	case constants.RATSModelBackgroundCheck:
+		// The Server forwards the Evidence, and the Secret Vault asks the Verifier itself.
 		retrieval.Evidence = base64.RawURLEncoding.EncodeToString(in.Evidence)
 		retrieval.Profile = profile
+	default:
+		return nil, status.Errorf(codes.Internal, "the policy for Target %q names the RATS model %q", p.Name, p.RATSModel)
 	}
 	container, err := a.vault.Retrieve(ctx, retrieval)
 	if err != nil {
