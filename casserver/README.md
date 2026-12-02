@@ -24,8 +24,8 @@ the Attester to the Evidence, and applies the policy for the Target.
 
 | Call | What it does |
 | --- | --- |
-| `New` | builds the `Acquirer` from the configuration, and refuses a configuration that it cannot serve |
-| `Initiate` | Initiate-Credential-Acquisition: validates the Target, the Credential Type and the Credential Hint, and answers with the mode, the Freshness Kind and the Freshness Handle |
+| `New` | builds the `Acquirer` from the configuration, and refuses a configuration that it does not support |
+| `Initiate` | Initiate-Credential-Acquisition: validates the Target and the Credential Type, keeps the Credential Hint for the second call, and answers with the mode, the Freshness Kind and the Freshness Handle |
 | `Enroll` | Enroll-Credential: checks the binding, the Evidence format, the CSR, the Handle and the Attestation Results, and returns the CSR to certify with what was admitted |
 | `IssueCertificate` | has the configured Credential Authority certify the key of that CSR; a host with a CA of its own does not call it |
 | `Retrieve` | Retrieve-Credential: returns the container that only the CEK of the Workload opens |
@@ -45,9 +45,9 @@ part of that policy: it is provisioned at the Verifier.
 
 The plug-in configures two things. First, which Verifiers it trusts and for
 what: the URL of the challenge-response API, the certificate of the CA that
-signed its TLS certificate, the key that signs its Attestation Results
-(provisioned, never fetched), the Evidence it appraises, and the EAR
-submodules it speaks for. Attestation Results signed by any other key, or
+signed its TLS certificate, the public key that verifies the signature of its
+Attestation Results (provisioned, never fetched), the Evidence it appraises,
+and the EAR submodules it speaks for. Attestation Results signed by any other key, or
 older than `ear_max_age`, or without the binding value as their nonce, are
 refused. Second, its own policy as the Relying Party, for each Target: the
 mode, the Credential Types, the Freshness Kind, the CSK algorithms, the
@@ -66,9 +66,9 @@ reads the credential and seals it to the CEK of the Workload.
 
 The configuration is one block, `credential_acquisition`. SPIRE Server reads
 it in HCL, in the `experimental` section of its configuration, and the EST
-Server reads the same settings in JSON. The example is in HCL: a Target that
-enrolls a certificate and releases a JWT from HashiCorp Vault, for a platform
-whose Evidence is a PSA attestation token.
+Server reads the same settings in JSON. The example is in HCL: the policy for a
+Target with a certificate by Enrollment and a JWT by Retrieval from HashiCorp
+Vault, for a platform whose Evidence is a PSA attestation token.
 
 ```hcl
 credential_acquisition {
@@ -86,8 +86,8 @@ credential_acquisition {
         mode = "enroll"
         credential_types = ["x509"]
         verifiers = ["veraison"]
-        # the measurements admitted, each as hex
-        measurements = ["<measurement of an admitted launch>"]
+        # the launch measurements admitted, each as hex
+        measurements = ["<launch measurement of the admitted software>"]
         retrieve_credential_types = ["jwt"]
         secret_path = "tacra/server-token"
     }
@@ -113,23 +113,23 @@ Every duration is a string with its unit, as Go reads it: `120s`, `2m` and
 | `acceptable_evidence` | The Evidence formats the plug-in forwards, by media type | none: required |
 | `ear_max_age` | How old Attestation Results may be | `120s` |
 | `ear_skew` | How far in the future Attestation Results may be dated | `5s` |
-| `client_cert_path`, `client_key_path` | The certificate and key the plug-in presents to the Verifiers and the Secret Vault when they require mutual TLS | none |
+| `client_cert_path`, `client_key_path` | The certificate and key the plug-in presents to the Verifiers and the Secret Vault when they require mutual TLS | none: optional |
 | `platform_rule_path` | The JSON file with the platform rule, see below | none: only the debug and migration bits of the guest policy of SEV-SNP are refused |
-| `sevsnp_products_path` | The JSON file with the product data of AMD for SEV-SNP, see below | the copy this module ships |
-| `verifier "<name>"` | A Verifier the plug-in trusts, see below | one or more, unless every Target is in retrieve mode under the Background Check RATS model |
-| `target "<name>"` | The policy for a Target, see below | at least one |
-| `secret_vault` | The Secret Vault, see below | required when a Target is in retrieve mode or names `retrieve_credential_types` |
-| `credential_authority` | The Credential Authority of a host without a CA of its own, see below | none |
+| `sevsnp_products_path` | The JSON file with the AMD product data for SEV-SNP, see below | the copy this module ships |
+| `verifier "<name>"` | A Verifier the plug-in trusts, see below | none: at least one is required, unless every Target is in retrieve mode under the Background Check RATS model |
+| `target "<name>"` | The policy for a Target, see below | none: at least one is required |
+| `secret_vault` | The Secret Vault, see below | none: required when a Target is in retrieve mode or names `retrieve_credential_types` |
+| `credential_authority` | The Credential Authority of a host without a CA of its own, see below | none: optional |
 
-| `verifier` | Description |
-| --- | --- |
-| `kind` | The kind of Verifier, how the plug-in sends it Evidence and reads its Attestation Results: `veraison`, the default and the only kind for now |
-| `url` | The base URL of the API of the Verifier; for `veraison`, its challenge-response API |
-| `ca_path` | The certificate of the CA that signed the TLS certificate of the Verifier |
-| `provider` | The TSM report provider of the Evidence this Verifier appraises. One value: `sev_guest` or `tdx_guest`. A Verifier that appraises both is configured under two names, one for each provider |
-| `evidence_media_types` | The media types of the Evidence this Verifier appraises when the Evidence is not a TSM report, `application/psa-attestation-token` for example; `provider` or `evidence_media_types` is required |
-| `ear_key_path` | For `veraison`: the public key that signs the Attestation Results, an EC P-256 JWK or a PEM public key, provisioned |
-| `submods` | For `veraison`: the EAR submodules it speaks for, each of a platform family: `SEVSNP`, `TDX` or `PSA_IOT` |
+| `verifier` | Description | Default |
+| --- | --- | --- |
+| `kind` | The kind of Verifier: how the plug-in sends it Evidence and reads its Attestation Results. `veraison` is the only kind for now | `veraison` |
+| `url` | The base URL of the Verifier API; for `veraison`, its challenge-response API | none: required |
+| `ca_path` | The certificate of the CA that signed the TLS certificate of the Verifier | the root certificates of the host |
+| `provider` | The TSM report provider of the Evidence this Verifier appraises. One value: `sev_guest` or `tdx_guest`. A Verifier that appraises both is configured under two names, one for each provider | none: `provider` or `evidence_media_types` is required |
+| `evidence_media_types` | A list: the media types of the Evidence this Verifier appraises when the Evidence is not a TSM report, `application/psa-attestation-token` for example | none: `provider` or `evidence_media_types` is required |
+| `ear_key_path` | For `veraison`: the public key that verifies the signature of the Attestation Results, an EC P-256 JWK or a PEM public key, provisioned | none: required |
+| `submods` | For `veraison`: a list of the EAR submodules that the Verifier speaks for. Allowed values are `SEVSNP`, `TDX` and `PSA_IOT`, one for each platform family | none: required |
 
 The policy for a Target names its Verifiers. Among them, the Evidence picks
 one: the Verifier that lists the media type of the Evidence or, for Evidence in
@@ -137,40 +137,40 @@ a TSM report, the Verifier for the provider of the report.
 
 | `target` | Description | Default |
 | --- | --- | --- |
-| `mode` | One value: `enroll` or `retrieve`. A Target in enroll mode that names `retrieve_credential_types` serves both modes | none: required |
-| `credential_types` | The Credential Types served for this Target; Enrollment serves `x509` and `wic` | `x509` in enroll mode |
-| `freshness_kind` | The Freshness Kind; the plug-in issues `present-nonce` Handles | `present-nonce` |
-| `expires_in` | The lifetime of a Freshness Handle; TACRA recommends at least `60s` | `300s` |
-| `verifiers` | The Verifiers whose Attestation Results are accepted for this Target | none: required, except in retrieve mode under the Background Check RATS model |
-| `acceptable_csk` | The CSK algorithms accepted in Enrollment; `ecdsa-p256-sha256` is supported | all supported |
-| `measurements` | The launch measurements admitted, as hex, or `allow_any_measurement = true` to leave that decision to the Verifier | none: one of the two is required in enroll mode, and in retrieve mode with a Secret Vault that the plug-in reads itself |
-| `rats_model` | For retrieve mode with a Secret Vault of kind `json`: `passport` or `background-check` | `background-check` |
-| `retrieve_credential_types` | For a Target that serves both modes: the Credential Types that the Target releases from the Secret Vault, `jwt` for example. A request that names one of them is answered in retrieve mode, and every other request in enroll mode. The Verifiers and the launch measurements of the Target apply to both. The Secret Vault must be one that the plug-in reads itself | none: the Target serves one mode |
-| `secret_path` | With a Secret Vault that the plug-in reads itself: the path of the credential that Retrieval releases for the Target | none: required with such a Secret Vault |
-| `acceptable_cek` | With such a Secret Vault: the suites of the hpke-base container that the plug-in seals under | the two suites of the container: `MLKEM768-P256+HKDF-SHA256+AES-256-GCM` and `DHKEM(P-256, HKDF-SHA256)+HKDF-SHA256+AES-256-GCM` |
-| `certificate_name` | With a `credential_authority`: the name that it certifies for a Workload enrolled for the Target, as the common name and the DNS name of the certificate. The CSR does not choose the name | none: required with a `credential_authority` |
+| `mode` | One value: `enroll` or `retrieve`. With `retrieve_credential_types`, the policy for a Target in enroll mode supports both modes | none: required |
+| `credential_types` | A list: the Credential Types supported for this Target. Enrollment supports `x509` and `wic` | `x509` in enroll mode; every Credential Type of TACRA in retrieve mode |
+| `freshness_kind` | The Freshness Kind. One value: `present-nonce`, the only kind supported | `present-nonce` |
+| `expires_in` | The lifetime of a Freshness Handle. TACRA recommends at least `60s`, and a shorter lifetime is refused | `300s` |
+| `verifiers` | A list: the Verifiers whose Attestation Results are accepted for this Target | none: required, except in retrieve mode under the Background Check RATS model |
+| `acceptable_csk` | A list: the CSK algorithms accepted in Enrollment | `ecdsa-p256-sha256`, the only algorithm supported |
+| `measurements` | A list: the launch measurements, as hex, of the software that may acquire a credential for this Target. In its place, `allow_any_measurement = true` admits any launch measurement that the Verifier affirms, for the time before the launch measurements of a deployment are known; the platform rule still applies | none: one of the two is required in enroll mode, and in retrieve mode with a Secret Vault that the plug-in reads itself |
+| `rats_model` | For retrieve mode with a Secret Vault of kind `json`. One value: `passport` or `background-check` | `background-check` |
+| `retrieve_credential_types` | For a Target in enroll mode, a list: the Credential Types that Retrieval releases for the Target from the Secret Vault, `jwt` for example. A request that names one of them is answered in retrieve mode, and every other request in enroll mode. The same Verifiers and launch measurements apply in both modes. Requires a Secret Vault that the plug-in reads itself (kind `hashicorp`) | none: every request is answered in enroll mode |
+| `secret_path` | With a Secret Vault that the plug-in reads itself: the path of the credential that Retrieval releases for the Target | none: required for a Target with Retrieval from a Secret Vault that the plug-in reads itself |
+| `acceptable_cek` | With a Secret Vault that the plug-in reads itself, a list: the suites of the hpke-base container that the plug-in seals under | the two suites of the container: `MLKEM768-P256+HKDF-SHA256+AES-256-GCM` and `DHKEM(P-256, HKDF-SHA256)+HKDF-SHA256+AES-256-GCM` |
+| `certificate_name` | With a `credential_authority`: the name that it certifies for a Workload enrolled for the Target, as the common name and the DNS name of the certificate. The CSR does not choose the name | none: required in enroll mode with a `credential_authority` |
 | `certificate_validity` | With a `credential_authority`: how long such a certificate is valid | `3600s` |
 
-| `secret_vault` | Description |
-| --- | --- |
-| `kind` | The kind of Secret Vault: `json`, the default, the TACRA calls forwarded as JSON over HTTPS to a Secret Vault that appraises and seals; or `hashicorp`, a HashiCorp Vault that the plug-in reads itself |
-| `url` | The base URL of the API of the Secret Vault |
-| `ca_path` | The certificate of the CA that signed the TLS certificate of the Secret Vault |
-| `client_cert_path`, `client_key_path` | A certificate and key presented to the Secret Vault in place of the ones above |
-| `mount` | For `hashicorp`: the mount of the key-value secrets engine, version 2; the default is `secret` |
-| `token_path` | For `hashicorp`: the file with the token that the plug-in presents, read at each call; required |
+| `secret_vault` | Description | Default |
+| --- | --- | --- |
+| `kind` | The kind of Secret Vault. One value: `json`, the TACRA calls forwarded as JSON over HTTPS to a Secret Vault that appraises and seals; or `hashicorp`, a HashiCorp Vault that the plug-in reads itself | `json` |
+| `url` | The base URL of the Secret Vault API | none: required |
+| `ca_path` | The certificate of the CA that signed the TLS certificate of the Secret Vault | the root certificates of the host |
+| `client_cert_path`, `client_key_path` | A certificate and key presented to the Secret Vault in place of the ones above | the ones above |
+| `mount` | For `hashicorp`: the mount of the key-value secrets engine, version 2 | `secret` |
+| `token_path` | For `hashicorp`: the file with the token that the plug-in presents, read at each call | none: required for `hashicorp` |
 
 The record of a credential in HashiCorp Vault has the fields `type`, a
 Credential Type of TACRA; `value`, the credential as text; and, optionally,
 `format`.
 
-| `credential_authority` | Description |
-| --- | --- |
-| `kind` | The kind of Credential Authority: `step-ca`, the default and the only kind for now |
-| `url` | The base URL of the Credential Authority |
-| `ca_path` | The root certificate under which the Credential Authority serves TLS |
-| `provisioner` | For `step-ca`: the name of the JWK provisioner that the plug-in requests certificates as; required |
-| `provisioner_key_path` | For `step-ca`: the file with the private key of that provisioner, an EC P-256 JWK; required |
+| `credential_authority` | Description | Default |
+| --- | --- | --- |
+| `kind` | The kind of Credential Authority. `step-ca` is the only kind for now | `step-ca` |
+| `url` | The base URL of the Credential Authority | none: required |
+| `ca_path` | The root certificate under which the Credential Authority serves TLS | the root certificates of the host |
+| `provisioner` | For `step-ca`: the name of the JWK provisioner under which the plug-in requests certificates | none: required |
+| `provisioner_key_path` | For `step-ca`: the file with the private key of that provisioner, an EC P-256 JWK | none: required |
 
 ## The platform rule
 
@@ -217,15 +217,15 @@ its debug and migration bits are refused with or without a rule. For TDX the
 rule names the TD ATTRIBUTES bits refused. For PSA the rule names the
 Implementation IDs admitted.
 
-The rule has one entry per platform family, keyed by the name of the module of
-the plug-in for the family: `sevsnp`, `tdx`, `psa`. A module is the counterpart
-on the Server side of the platform plug-in of the Attester: it names the EAR
+The rule has one entry per platform family, keyed by the name of the plug-in
+module for that family: `sevsnp`, `tdx`, `psa`. A module is the Server-side
+counterpart of the Platform Plug-In of the Attester: it names the EAR
 submodule the Verifier annotates for the family, parses and validates the
 entry, and applies it to the Attestation Results. With a rule, a family without
 an entry is refused. A new family, CCA for example, is a new module; the rest
 of the plug-in does not change.
 
-The module for SEV-SNP reads the report with the product data of AMD: which
+The module for SEV-SNP reads the report with the AMD product data: which
 product line a CPUID family and extended model names, and the byte of each
 component in TCB_VERSION. That data grows with every product line AMD ships, so
 it is a JSON file under version control, not code: the copy this module ships,
@@ -253,12 +253,12 @@ The module for PSA reads the claims of the PSA attestation token as the
 Verifier annotates them. The token must report one software component: its
 measurement is the launch measurement that the policy for a Target admits.
 
-## Points of extension
+## Extension points
 
-The plug-in has four points of extension, each a list of implementations
-behind one interface, named in the configuration or in the rule file. The data
-that grows on its own schedule, the product lines of AMD, is in a file under
-version control, not in the code.
+The plug-in has four extension points, each a list of implementations behind
+one interface, named in the configuration or in the rule file. The data that
+grows on its own schedule, the AMD product lines, is in a file under version
+control, not in the code.
 
 | Point | Named by | Implementations |
 | --- | --- | --- |
@@ -274,18 +274,18 @@ names in the refusal.
 
 ## Refusals
 
-The plug-in answers a refusal with the gRPC code that names its reason. The
-number of each code is the one gRPC assigns.
+The plug-in answers a refusal with the gRPC code that names its reason. Each
+code is shown with its gRPC number.
 
 | Code | When |
 | --- | --- |
 | `InvalidArgument` (3) | A malformed request: a call of the enroll mode for a Target in retrieve mode or the reverse, a Credential Type not defined by TACRA, a Freshness Kind or Handle that does not match the initiation, a binding or an Evidence format not accepted, a malformed CSR or one of another algorithm, a CEKpub of a suite not accepted |
-| `NotFound` (5) | A Target this CAS Server does not serve, or a Secret Vault that holds no credential for the Target |
-| `Unimplemented` (12) | A Credential Type this CAS Server does not serve for the Target, named with the ones it serves |
-| `PermissionDenied` (7) | Remote Attestation failed: Attestation Results not affirming, not signed by a Verifier of the policy, or reporting another nonce; a launch not admitted; the platform rule refused |
-| `Unavailable` (14) | No Verifier, Secret Vault or Credential Authority could be reached, or none is configured for the call |
+| `NotFound` (5) | An unsupported Target, or a Secret Vault that holds no credential for the Target |
+| `PermissionDenied` (7) | Remote attestation failed: Attestation Results not affirming, not signed by a Verifier of the policy, or reporting a nonce that does not match the binding value; a launch measurement not admitted; the platform rule refused |
 | `ResourceExhausted` (8) | The Secret Vault asked the CAS Server to slow down |
-| `Internal` (13) | A failure inside the plug-in, or a Secret Vault answer that breaks the contract |
+| `Unimplemented` (12) | A Credential Type that is not supported for the Target; the refusal names the supported ones |
+| `Internal` (13) | A failure inside the plug-in |
+| `Unavailable` (14) | No Verifier, Secret Vault or Credential Authority could be reached, or none is configured for the call; or the Secret Vault answered outside the contract |
 
 A refusal of a Secret Vault of kind `json` is relayed with the gRPC code of its
 HTTP status and the reason it gives.
