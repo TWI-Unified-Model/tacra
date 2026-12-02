@@ -13,7 +13,7 @@ The same Client runs both steps. The only difference between the steps is
 the CAS Client that the CAI sidecar of the Client reaches.
 
 Each step shows the protocol at work and checks it from the outside: every
-call of CAAPI as the sidecar made it, the signature of the Evidence, and the
+CAAPI call as the sidecar made it, the signature of the Evidence, and the
 TACRA binding value computed again from the request and compared with the
 nonce of the Evidence.
 
@@ -51,7 +51,7 @@ disk, and 20 to 25 minutes the first time on eight cores.
 The demonstration runs everything itself, Veraison included, on its own
 network (`twi-demo`), in its own containers (`twi-demo-*`) and volumes, with
 its configuration in `deploy/config/demo` (ignored by Git). It publishes no
-port on the host. A local deployment made by `components.sh deploy`, its
+port on the host. A local deployment created by `components.sh deploy`, its
 Veraison included, is not touched, and `down` leaves nothing.
 
 ## What Runs
@@ -100,7 +100,7 @@ together.
 
 ## What a Step Prints
 
-Three accounts of the same run: the output of the Client; the calls of CAAPI
+Three accounts of the same run: the output of the Client; the CAAPI calls
 as the CAI sidecar recorded them, checked; and what the CAS Server and the
 Server recorded in their own logs. Step 2:
 
@@ -136,7 +136,7 @@ In step 1 the certificate is an X509-SVID for `spiffe://twi.local/workload`,
 and the Server reports `formats [wic jwt]`.
 
 The lines under `CAAPI` are not a log of the servers. The sidecar writes
-every call of CAAPI that it makes to a file, and the command `caapi-trace`
+every CAAPI call that it makes to a file, and the command `caapi-trace`
 reads the files and checks them with nothing but the public Attestation Key
 of the platform:
 
@@ -148,17 +148,17 @@ of the platform:
 - the measurement against the Reference Value.
 
 A step fails when one of these checks does not hold. The time at the end of
-a call is the time in which the CAS Client answered it. Nothing secret crosses
+a call is how long the CAS Client needed to answer it. Nothing secret crosses
 CAAPI: the keys of the Client never leave the sidecar, a certificate is
-public, and the JWT travels sealed. `--raw` prints the lines of the logs of
-the servers as they are.
+public, and the JWT travels sealed. `--raw` prints the server log lines as
+they are.
 
 ## What Is Refused
 
 `refusals` makes five requests that must fail, and fails itself if one of
 them succeeds.
 
-| Request | Through | What the calls of CAAPI show | Who refuses, and why |
+| Request | Through | What the CAAPI calls show | Who refuses, and why |
 |---------|---------|------------------------------|----------------------|
 | The CAI sidecar has one more octet at the end of its program. | SPIRE, then EST | Signature valid, binding value equal, measurement `NOT the Reference Value`. | The CAS Server: Veraison does not affirm the Evidence (`warning`). |
 | The simulated platform signs with an Attestation Key that Veraison holds no trust anchor for. | SPIRE, then EST | Signature `DOES NOT VERIFY` under the endorsed key. | The CAS Server: Veraison does not affirm the Evidence (`contraindicated`). |
@@ -184,7 +184,7 @@ on confidential hardware.
   Value. The `cocli` of Veraison builds the CoRIM and submits it.
 - The policy of each CAS Server for the Target admits that one measurement.
 
-The JWT is signed at `up` by an issuer made for the run. The Server trusts
+The JWT is signed at `up` by an issuer created for the run. The Server trusts
 the key of that issuer, and HashiCorp Vault keeps the JWT as the secret of
 the Target.
 
@@ -212,7 +212,7 @@ repository.
   deployment, with the keys and the passwords of that deployment.
 - HashiCorp Vault listens without TLS inside the network of the
   demonstration, as the local configuration of this repository does.
-- The registration entry of SPIRE selects the CAI sidecar by its user
+- The SPIRE registration entry selects the CAI sidecar by its user
   (`unix:uid:0`).
 - Every key, certificate and token is created by `up` for one run and
   removed by `down`.
@@ -223,7 +223,7 @@ repository.
 ./deploy/demo.sh status              # the state of every container
 ./deploy/demo.sh logs spire-server   # the log of one component
 ls deploy/config/demo                # the generated configuration
-ls deploy/config/demo/trace          # the recorded calls of CAAPI, one file for each
+ls deploy/config/demo/trace          # the recorded CAAPI calls, one file for each
 ```
 
 The configuration of the CAS Server Plug-in is in
@@ -231,5 +231,5 @@ The configuration of the CAS Server Plug-in is in
 `deploy/config/demo/est-server/estserver.json`: the same Verifier, the same
 Target and the same Secret Vault in both.
 
-A sidecar records its calls of CAAPI when `CAI_TRACE_DIR` names a directory,
+A sidecar records its CAAPI calls when `CAI_TRACE_DIR` names a directory,
 on any platform, and `caapi-trace DIRECTORY` reports them.

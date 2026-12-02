@@ -416,7 +416,7 @@ cat provisioner.key.json'
 
 # make_credentials creates what no component of the demonstration issues by
 # itself: the TLS certificates of the EST Server and of the Server, and the JWT
-# that the Server accepts, signed by an issuer made for this run.
+# that the Server accepts, signed by an issuer created for this run.
 make_credentials() {
     say "TLS certificates of the EST Server and the Server; the JWT that the Server accepts"
     quiet tool -e EST_SERVER="${C_EST_SERVER}" -e SERVER_NAME="${SERVER_NAME}" -e TARGET="${TARGET}" \
@@ -505,7 +505,7 @@ endorse_platform() {
     quiet docker run --rm --user "$(id -u):$(id -g)" -v "${CONFIG_DIR}/platform:/platform" \
         --entrypoint /usr/local/bin/tacra-sim-platform "${cai}" keygen -key /platform/attestation-key.pem ||
         fail "the simulated platform did not create its Attestation Key"
-    # The public half, for whoever verifies the Evidence: here, the report of the calls of CAAPI.
+    # The public half, for whoever verifies the Evidence: here, the report of the CAAPI calls.
     quiet docker run --rm --user "$(id -u):$(id -g)" -v "${CONFIG_DIR}/platform:/platform:ro" -v "${CONFIG_DIR}/trace:/trace" \
         --entrypoint /usr/local/bin/tacra-sim-platform "${cai}" public -key /platform/attestation-key.pem \
         -out /trace/attestation-public-key.pem || fail "the simulated platform did not write its public Attestation Key"
@@ -783,13 +783,12 @@ EOF
 
 # start_sidecar NAME CAS_CLIENT PLATFORM [altered] starts a CAI sidecar toward
 # the SPIRE Agent (spire) or the EST Client (est), on the simulated platform
-# whose Attestation Key is in the directory PLATFORM. With "altered" the
-# program of the sidecar gets one more octet at its end: it runs the same and
-# its measurement is another.
+# whose Attestation Key is in the directory PLATFORM. With "altered", one octet is
+# appended to the sidecar binary: it runs the same, and its measurement differs.
 start_sidecar() {
     local name="$1" cas_client="$2" platform="$3" altered="${4:-}"
     local -a run
-    # The sidecar records every call of CAAPI that it makes: nothing secret crosses CAAPI.
+    # The sidecar records every CAAPI call that it makes: nothing secret crosses CAAPI.
     rm -rf "${CONFIG_DIR}/trace/${name}"
     mkdir -p "${CONFIG_DIR}/trace/${name}"
     run=(docker run -d --name "${name}" --label "${LABEL}" --network "${NETWORK}"
@@ -889,7 +888,7 @@ run_client() {
         done
 }
 
-# calls SIDECAR prints how many calls of CAAPI a sidecar has recorded.
+# calls SIDECAR prints how many CAAPI calls a sidecar has recorded.
 calls() {
     local n=0 file
     for file in "${CONFIG_DIR}/trace/$1"/*.json; do
