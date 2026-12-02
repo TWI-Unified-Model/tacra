@@ -270,8 +270,8 @@ func optionalHint(s string) *string {
 	return &s
 }
 
-// freshnessHandle applies the rules of draft-novak-rats-tacra for the Freshness
-// Kind. The present kinds require a Handle. The absent kinds carry none:
+// freshnessHandle applies draft-novak-rats-tacra Freshness Kind rules. The
+// present kinds require a Handle. The absent kinds carry none:
 // absent-none binds nothing, absent-timestamp binds the time of the Attester,
 // which the plug-in reads, and absent-epoch binds the epoch that the plug-in
 // holds.

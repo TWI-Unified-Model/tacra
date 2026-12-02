@@ -8,13 +8,13 @@
 //	CAI_PLATFORM             "simulated" (default), "sev-snp" or "tdx"
 //	CAI_SIM_ATTESTATION_KEY  file of the Attestation Key of the simulated platform, PEM;
 //	                         without it the sidecar generates a key that no Verifier holds
-//	CAI_TRACE_DIR            directory in which the sidecar records every call of CAAPI
+//	CAI_TRACE_DIR            directory in which the sidecar records every CAAPI call
 //	                         that it makes, one file for each; nothing secret crosses
 //	                         CAAPI, and the command caapi-trace reports the records
 //
 // With the flag -measurement the sidecar prints the measurement that the
-// simulated platform reports for this program, and exits. The flags are read
-// with the flag package, so --measurement says the same.
+// simulated platform reports for this program, and exits. The flag is read
+// with the Go flag package, so -measurement and --measurement are equivalent.
 package main
 
 import (
@@ -37,6 +37,10 @@ import (
 func main() {
 	measure := flag.Bool("measurement", false, "print the measurement of this program, as the simulated platform reports it, and exit")
 	flag.Parse()
+	if flag.NArg() != 0 {
+		flag.Usage()
+		os.Exit(2)
+	}
 	if *measure {
 		measurement, err := sim.MeasureProgram()
 		if err != nil {

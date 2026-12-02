@@ -93,7 +93,7 @@ func TestInterceptor(t *testing.T) {
 }
 
 // exchange is an Enrollment and a Retrieval as a sidecar on the simulated
-// platform makes them, as records.
+// platform performs them, as records.
 type exchange struct {
 	key         *ecdsa.PrivateKey
 	measurement []byte

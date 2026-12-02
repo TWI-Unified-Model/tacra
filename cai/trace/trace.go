@@ -1,16 +1,3 @@
-// Package trace records the calls of CAAPI that a CAI sidecar makes and
-// reports what crossed the wire.
-//
-// Nothing secret crosses CAAPI. The keys of the Workload never leave the
-// sidecar: a request carries the CSR or CEKpub, the Freshness Element and the
-// Evidence. A certificate is public, and a released credential travels sealed
-// to the CEK. A trace is therefore safe to keep and to show.
-//
-// The report does more than print. For Evidence that it can read, a PSA
-// attestation token, it computes the TACRA binding value from the request
-// itself, SHA-512 over the Freshness Element, the Target and the CSR or
-// CEKpub, and compares it with the nonce of the token; with the Attestation
-// Key of the platform it verifies the signature of the token.
 package trace
 
 import (
@@ -42,14 +29,14 @@ import (
 	"github.com/TWI-Unified-Model/tacra/platform/sim"
 )
 
-// The names of the three calls of CAAPI, as a record carries them.
+// The names of the three CAAPI calls, as a record carries them.
 const (
 	MethodInitiate = "InitiateRemoteAttestation"
 	MethodEnroll   = "EnrollCredential"
 	MethodRetrieve = "RetrieveCredential"
 )
 
-// Record is one call of CAAPI as the sidecar made it.
+// Record is one CAAPI call as the sidecar made it.
 type Record struct {
 	Sequence     int             `json:"sequence"`
 	Method       string          `json:"method"`
@@ -106,7 +93,7 @@ func write(dir string, record Record) error {
 	return os.Rename(name+".part", name)
 }
 
-// Read returns the records of dir after the first `after` of them, in order.
+// Read returns the records of dir in order, without the first `after` records.
 func Read(dir string, after int) ([]Record, error) {
 	names, err := filepath.Glob(filepath.Join(dir, "*.json"))
 	if err != nil {
@@ -144,7 +131,7 @@ type Options struct {
 
 // Report writes the account of the records to w and returns the number of
 // checks that did not hold: a signature that does not verify, or a nonce that
-// is not the binding value of the request.
+// does not match the binding value of the request.
 func Report(w io.Writer, records []Record, opts Options) (int, error) {
 	failed := 0
 	var shown []byte // the measurement that the report has printed last

@@ -14,7 +14,7 @@ ENV GOWORK=off GOFLAGS=-mod=mod CGO_ENABLED=0 GOOS=linux
 
 WORKDIR /src/cai
 RUN go build -ldflags="-w -s" -o /cai ./cmd/sidecar
-# The reporter of the calls of CAAPI that the sidecar records (CAI_TRACE_DIR).
+# The reporter of the CAAPI calls that the sidecar records (CAI_TRACE_DIR).
 RUN go build -ldflags="-w -s" -o /caapi-trace ./cmd/caapi-trace
 
 # The tool of the simulated platform: it creates the Attestation Key and writes

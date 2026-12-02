@@ -341,7 +341,7 @@ func TestAcquireCredentialCASError(t *testing.T) {
 	var hint string
 	fake := &fakeCAAPI{init: func(_ context.Context, in *caapiv1.InitiateCredentialAcquistionRequest) (*caapiv1.InitiateCredentialAcquisitionResponse, error) {
 		hint = in.GetCredentialHint()
-		return nil, status.Error(codes.PermissionDenied, "the Target is not served")
+		return nil, status.Error(codes.PermissionDenied, "the Target is not supported")
 	}}
 	c, _ := newTestCAI(t, fake)
 	_, err := c.AcquireCredential(context.Background(), testTarget, CredentialTypeX509, "payments")
