@@ -1,13 +1,3 @@
-// Package container seals and opens the encrypted credential bundle of
-// draft-novak-rats-tacra (Sealing the Released Credential): the hpke-base
-// container a Secret Vault seals to the Credential Encryption Key of the Workload
-// in HPKE base mode, with the associated data that names the credential
-// group, the Target, the freshness element and the Credential Hint, and,
-// when the Secret Vault authenticates itself as the origin, its signature over the
-// container. Only the holder of the Credential Encryption Key opens it.
-//
-// The test vectors in testdata come from the sealing side as it ran on
-// Google Cloud and AWS SEV-SNP guests and on Google Cloud TDX guests.
 package container
 
 import (
@@ -60,7 +50,7 @@ var (
 	ErrOriginRequired = errors.New("container: origin authentication required, and the container carries none")
 	ErrAttributes     = errors.New("container: an item has no key-block attributes (purpose, algorithm, exportable)")
 	ErrExportable     = errors.New("container: an item may leave the TEE")
-	ErrShared         = errors.New("container: an item is a private key shared among instances, which this Workload accepts none of")
+	ErrShared         = errors.New("container: an item is a private key shared among instances, and this Workload accepts no shared key")
 	ErrValidity       = errors.New("container: validity_seconds is missing or longer than this Workload accepts")
 )
 
@@ -302,7 +292,7 @@ func writeString(buf *bytes.Buffer, s string) {
 	buf.WriteByte('"')
 }
 
-// GenerateCEK makes a fresh MLKEM768-P256 key pair for one request: the
+// GenerateCEK generates a fresh MLKEM768-P256 key pair for one request: the
 // private key, and CEKpub as it is bound, the encapsulation key itself.
 func GenerateCEK() (hpke.PrivateKey, []byte, error) {
 	sk, err := baseSuites[0].kem.GenerateKey()
@@ -312,7 +302,7 @@ func GenerateCEK() (hpke.PrivateKey, []byte, error) {
 	return sk, sk.PublicKey().Bytes(), nil
 }
 
-// GenerateCEKP256 makes a fresh P-256 key pair for one request: the private
+// GenerateCEKP256 generates a fresh P-256 key pair for one request: the private
 // key, and CEKpub as it is bound, the DER SubjectPublicKeyInfo.
 func GenerateCEKP256() (*ecdh.PrivateKey, []byte, error) {
 	k, err := ecdh.P256().GenerateKey(rand.Reader)
@@ -435,7 +425,7 @@ func CheckItems(c *Content, acceptShared bool, maxValiditySeconds int) error {
 	if maxValiditySeconds > 0 {
 		v, ok := c.Metadata["validity_seconds"].(float64)
 		if !ok || v > float64(maxValiditySeconds) || v != float64(int(v)) {
-			return fmt.Errorf("%w: %v", ErrValidity, c.Metadata["validity_seconds"])
+			return fmt.Errorf("%w: %v; the maximum is %d", ErrValidity, c.Metadata["validity_seconds"], maxValiditySeconds)
 		}
 	}
 	return nil

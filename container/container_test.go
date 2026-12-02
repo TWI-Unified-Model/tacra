@@ -168,6 +168,8 @@ func TestCheckItems(t *testing.T) {
 	require.NoError(t, CheckItems(shared, true, 0))
 	long := &Content{CredentialItems: ok.CredentialItems, Metadata: map[string]any{"validity_seconds": float64(7200)}}
 	require.ErrorIs(t, CheckItems(long, false, 3600), ErrValidity)
+	// The refusal names the validity that came and the maximum.
+	require.ErrorContains(t, CheckItems(long, false, 3600), "7200; the maximum is 3600")
 }
 
 func TestSuiteOf(t *testing.T) {
