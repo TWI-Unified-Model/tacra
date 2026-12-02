@@ -300,7 +300,7 @@ func TestChangedTokenFailsVerification(t *testing.T) {
 		t.Fatal("a token verified under the Attestation Key of another platform")
 	}
 	if _, err := ParseEvidence([]byte("not a token")); err == nil {
-		t.Fatal("octets that are no token were decoded")
+		t.Fatal("octets that are not a valid token were decoded")
 	}
 }
 

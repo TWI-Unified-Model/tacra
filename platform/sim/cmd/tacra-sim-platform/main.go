@@ -183,7 +183,7 @@ func evidence(args []string) error {
 	flags := flag.NewFlagSet("evidence", flag.ContinueOnError)
 	keyPath := flags.String("key", "", "file of the Attestation Key")
 	measurementHex := flags.String("measurement", "", "measurement that the Evidence reports, in hex")
-	target := flags.String("target", "", "Target")
+	target := flags.String("target", "", "the Target of the Retrieval")
 	handleHex := flags.String("handle", "", "Freshness Handle, in hex")
 	out := flags.String("out", "", "file for the Evidence")
 	if err := flags.Parse(args); err != nil {
