@@ -8,13 +8,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// launchMeasurement stands for the launch measurement of an admitted Workload
+// in the policy for a Target. Validate reads it as hex: the octets a0, a1 and
+// a2. The tests of the configuration do not appraise any Evidence, so the
+// value is short and is not compared with the measurement in any Evidence.
+const launchMeasurement = "a0a1a2"
+
 func validConfig() *Config {
 	return &Config{
 		Target: map[string]*TargetConfig{
 			"spiffe://example.org": {
 				Mode:         constants.CredentialAcquisitionModeEnroll,
 				Verifiers:    []string{"veraison"},
-				Measurements: []string{"a0a1a2"},
+				Measurements: []string{launchMeasurement},
 			},
 		},
 		Verifier: map[string]*VerifierConfig{
