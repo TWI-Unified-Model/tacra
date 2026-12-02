@@ -20,8 +20,8 @@ import (
 	"google.golang.org/grpc/status"
 )
 
-// Acquirer is the Credential Acquisition System Server: the three calls of
-// TACRA as the host of the plug-in forwards them. The refusals it returns are
+// Acquirer is the Credential Acquisition System Server: the three TACRA
+// calls, as the host of the plug-in forwards them. The refusals it returns are
 // gRPC statuses that name the reason, as TACRA enumerates them: an invalid
 // or unsupported Target, an unsupported Credential Type, a rejected
 // Credential Hint, a Remote Attestation failure, a permission failure, or
@@ -39,7 +39,8 @@ type Acquirer struct {
 }
 
 // New builds the Acquirer from the configuration: it loads the keys of the
-// Verifiers and the TLS material, and refuses a configuration it cannot serve.
+// Verifiers and the TLS material, and refuses a configuration that it does
+// not support.
 func New(c *Config, log logrus.FieldLogger) (*Acquirer, error) {
 	policies, err := c.Validate()
 	if err != nil {
@@ -121,25 +122,25 @@ type InitiationResult struct {
 	FreshnessKind           constants.FreshnessKind
 	Handle                  []byte
 	ExpiresInSeconds        uint32 // the lifetime of the Handle, in seconds, as the API carries it
-	MaxAgeSeconds           uint32 // how old the Evidence may be, in seconds, as the API carries it
 	AcceptableCSKAlgorithms []string
 	AcceptableCEKSuites     []string
 	AcceptableEvidence      []string
 }
 
-// Initiate validates the Target, the Credential Type and the Credential
-// Hint, and returns the Freshness Handle: minted here for a Target in enroll
-// mode, by the Secret Vault for one in retrieve mode.
+// Initiate validates the Target and the Credential Type, keeps the Credential
+// Hint for the second call, and returns the Freshness Handle: minted here for
+// a Target in enroll mode, by the Secret Vault for one in retrieve mode.
 func (a *Acquirer) Initiate(ctx context.Context, in Initiation) (*InitiationResult, error) {
 	p, err := a.policy(in.Target, "")
 	if err != nil {
 		return nil, err
 	}
-	// A Target in enroll mode may release other Credential Types by Retrieval.
+	// The policy for a Target in enroll mode may name Credential Types that
+	// Retrieval releases.
 	if p.Retrieve != nil && in.CredentialType != "" && slices.Contains(p.Retrieve.CredentialTypes, in.CredentialType) {
 		p = p.Retrieve
 	}
-	if err := p.servesCredentialType(in.CredentialType); err != nil {
+	if err := p.supportsCredentialType(in.CredentialType); err != nil {
 		return nil, err
 	}
 	ss := session{
@@ -147,7 +148,6 @@ func (a *Acquirer) Initiate(ctx context.Context, in Initiation) (*InitiationResu
 		target:         in.Target,
 		credentialType: in.CredentialType,
 		hint:           in.CredentialHint,
-		mode:           p.Mode,
 		workloadID:     in.WorkloadID,
 		clientID:       in.ClientID,
 	}
@@ -216,7 +216,8 @@ func (a *Acquirer) Initiate(ctx context.Context, in Initiation) (*InitiationResu
 			AcceptableEvidence:  slices.Clone(a.evidence),
 		}, nil
 	default:
-		return nil, status.Errorf(codes.Internal, "the policy for Target %q names the mode %q", p.Name, p.Mode)
+		return nil, status.Errorf(codes.Internal, "the policy for Target %q names the mode %q; the allowed modes are %s and %s",
+			p.Name, p.Mode, constants.CredentialAcquisitionModeEnroll, constants.CredentialAcquisitionModeRetrieve)
 	}
 }
 
@@ -244,10 +245,9 @@ type EnrollmentResult struct {
 	Family      string
 	Measurement []byte
 	IssuedAt    time.Time
-	// Waived lists the waivers of the platform rule that were applied to admit
-	// the Attestation Results: each line names a requirement of the rule that
-	// the platform does not meet and that the rule allows to waive. It is kept
-	// for the record.
+	// Waived lists the platform rule waivers that were applied to admit the
+	// Attestation Results. Each line names a requirement that the platform does
+	// not meet and that the rule waives. It is kept for the record.
 	Waived []string
 	// CertificateName and CertificateValidity are what the policy for the
 	// Target has the configured Credential Authority certify.
@@ -285,7 +285,7 @@ func (a *Acquirer) Enroll(ctx context.Context, in Enrollment) (*EnrollmentResult
 	}
 	// The Credential Type is checked after the attestation: a request that failed attestation is refused; one that
 	// passed and asks for a Credential Type the policy does not support is refused also.
-	if err := p.servesCredentialType(in.CredentialType); err != nil {
+	if err := p.supportsCredentialType(in.CredentialType); err != nil {
 		return nil, err
 	}
 	return &EnrollmentResult{
@@ -322,7 +322,7 @@ type Retrieval struct {
 // which appraises the Evidence, checks the binding of CEKpub and releases the
 // credential sealed to it. The container comes back opaque.
 func (a *Acquirer) Retrieve(ctx context.Context, in Retrieval) ([]byte, error) {
-	// A Server without a Secret Vault serves no Target in retrieve mode, as
+	// A Server without a Secret Vault supports no Target in retrieve mode, as
 	// Validate refuses such a configuration; the guard comes first all the same.
 	if a.vault == nil && a.store == nil {
 		return nil, status.Error(codes.Unavailable, "no Secret Vault is configured")
@@ -374,7 +374,7 @@ func (a *Acquirer) Retrieve(ctx context.Context, in Retrieval) ([]byte, error) {
 		}
 		// The Credential Type is checked after the Attestation Results, as in Enroll. In Background Check the
 		// Secret Vault appraises and applies its own policy to the Credential Type, which this Server relays.
-		if err := p.servesCredentialType(in.CredentialType); err != nil {
+		if err := p.supportsCredentialType(in.CredentialType); err != nil {
 			return nil, err
 		}
 		retrieval.EAR = results
@@ -383,7 +383,8 @@ func (a *Acquirer) Retrieve(ctx context.Context, in Retrieval) ([]byte, error) {
 		retrieval.Evidence = base64.RawURLEncoding.EncodeToString(in.Evidence)
 		retrieval.Profile = profile
 	default:
-		return nil, status.Errorf(codes.Internal, "the policy for Target %q names the RATS model %q", p.Name, p.RATSModel)
+		return nil, status.Errorf(codes.Internal, "the policy for Target %q names the RATS model %q; the allowed models are %s and %s",
+			p.Name, p.RATSModel, constants.RATSModelPassport, constants.RATSModelBackgroundCheck)
 	}
 	container, err := a.vault.Retrieve(ctx, retrieval)
 	if err != nil {
@@ -406,16 +407,16 @@ func (a *Acquirer) policy(target string, mode constants.CredentialAcquisitionMod
 	if mode != "" && p.Mode != mode {
 		// Enroll for a Target in retrieve mode, or Retrieve in enroll mode, is a
 		// malformed request, not a permission failure
-		return nil, status.Errorf(codes.InvalidArgument, "Target %q is served in %s mode", target, p.Mode)
+		return nil, status.Errorf(codes.InvalidArgument, "Target %q is in %s mode", target, p.Mode)
 	}
 	return p, nil
 }
 
-// servesCredentialType checks a Credential Type against the policy: one that
+// supportsCredentialType checks a Credential Type against the policy: one that
 // is not a Credential Type of TACRA is invalid; one the policy does not support
 // for the Target is refused with Unimplemented, the gRPC code of a feature not
 // supported in this service, and the response names the ones supported.
-func (p *Policy) servesCredentialType(credentialType constants.CredentialType) error {
+func (p *Policy) supportsCredentialType(credentialType constants.CredentialType) error {
 	if credentialType == "" {
 		return nil
 	}
@@ -451,8 +452,8 @@ func (a *Acquirer) consumeSession(kind constants.FreshnessKind, element []byte, 
 		return status.Errorf(codes.InvalidArgument, "Freshness Kind %q differs from %s, the kind named at initiation", kind, constants.FreshnessKindPresentNonce)
 	}
 	if len(element) < constants.PresentNonceHandleMinimumOctets || len(element) > constants.PresentNonceHandleMaximumOctets {
-		return status.Errorf(codes.InvalidArgument, "a present-nonce Handle is %d to %d octets, not %d",
-			constants.PresentNonceHandleMinimumOctets, constants.PresentNonceHandleMaximumOctets, len(element))
+		return status.Errorf(codes.InvalidArgument, "the Handle has %d octets; a present-nonce Handle has %d to %d octets",
+			len(element), constants.PresentNonceHandleMinimumOctets, constants.PresentNonceHandleMaximumOctets)
 	}
 	if _, err := a.sessions.consume(element, kind, target, credentialType, hint, workloadID, clientID); err != nil {
 		return status.Errorf(codes.InvalidArgument, "freshness: %v", err)
@@ -548,7 +549,7 @@ func vaultError(err error) error {
 		case http.StatusForbidden:
 			code = codes.PermissionDenied
 		case http.StatusUnprocessableEntity:
-			code = codes.Unimplemented // a Credential Type the vault does not serve for the Target
+			code = codes.Unimplemented // a Credential Type that the Secret Vault does not support for the Target
 		case http.StatusNotFound:
 			code = codes.NotFound
 		case http.StatusTooManyRequests:

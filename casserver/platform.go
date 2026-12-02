@@ -15,7 +15,7 @@ import (
 
 // ErrPlatform is wrapped by every refusal of the platform rule. The Attestation
 // Results are verified and affirming; what they report about the platform,
-// the machine the Workload runs on, its product line, its TCB, the guest policy
+// the chip the Workload runs on, its product line, its TCB, the guest policy
 // of SEV-SNP or the TD attributes of TDX, is not what the rule accepts. The
 // reason follows the error.
 var ErrPlatform = errors.New("refused by the platform rule")
@@ -28,7 +28,7 @@ const (
 	familyPSA    = "psa"
 )
 
-// PlatformRule is the rule of the Server on the platform: the machine the
+// PlatformRule is the rule of the Server on the platform: the chip the
 // Workload runs on, as verified, affirming Attestation Results describe it.
 // "Affirming" says the Evidence matched the reference values of the Verifier;
 // it does not say the platform is one this Server accepts. The rule is read
@@ -39,8 +39,8 @@ type PlatformRule struct {
 	byFamily map[string]familyRule
 }
 
-// A platformModule is the plug-in of the Server for one platform family, the
-// counterpart on the Server side of the platform plug-in of the Attester. It
+// A platformModule is the plug-in module of the Server for one platform
+// family: the Server-side counterpart of the Platform Plug-In of the Attester. It
 // parses and validates the entry of the family in the platform rule into the
 // rule it applies to the Attestation Results of the family. A new family, CCA
 // for example, is a new module in platformModules; the rest of the Server does
@@ -56,8 +56,8 @@ type platformModule interface {
 // A familyRule is the parsed entry of one family in the platform rule.
 type familyRule interface {
 	// Check applies the rule to verified Attestation Results of the family.
-	// When it admits them, it returns what it admitted them without: one
-	// line per waiver applied, naming it and what it waived.
+	// When it admits them, it returns the waivers that it applied: one line
+	// for each, naming the waiver and the requirement waived.
 	Check(res *attestationResults) ([]string, error)
 }
 
@@ -81,8 +81,8 @@ func loadPlatformRule(path string, modules []platformModule) (*PlatformRule, err
 }
 
 // parsePlatformRule parses the rule: each entry by its module. An entry that
-// is null is no entry. A key no module answers to is an error, as is a field
-// no module knows.
+// is null is ignored. A key that matches no module is an error, and so is a
+// field that the module does not define.
 func parsePlatformRule(raw []byte, modules []platformModule) (*PlatformRule, error) {
 	var entries map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &entries); err != nil {
@@ -126,11 +126,11 @@ func decodeEntry(raw json.RawMessage, v any) error {
 
 // snpModule is the module for SEV-SNP. The claims of the family are the
 // fields of the attestation report the Verifier annotated. Reading them needs
-// the product data of AMD: which product line a
+// the AMD product data: which product line a
 // CPUID family and extended model names, and where each component sits in
 // TCB_VERSION. That data grows with every product line AMD ships, so it is not
 // written into the code: it is read from a JSON file under version control,
-// the copy SPIRE ships (sevsnp_products.json beside this file) or the file
+// the copy this module ships (sevsnp_products.json beside this file) or the file
 // sevsnp_products_path names.
 type snpModule struct{ products *snpProductData }
 
@@ -150,7 +150,7 @@ func (m *snpModule) ParseRule(raw json.RawMessage) (familyRule, error) {
 //go:embed sevsnp_products.json
 var shippedSNPProducts []byte
 
-// snpProductData is the product data of AMD for SEV-SNP: the product lines,
+// snpProductData is the AMD product data for SEV-SNP: the product lines,
 // each with the CPUID values that report it and the layout of its TCB_VERSION.
 type snpProductData struct {
 	About    string       `json:"about,omitempty"`
@@ -181,10 +181,10 @@ type snpCPUID struct {
 	ExtendedModel string `json:"extended_model"`
 }
 
-// loadSNPProducts reads the product data: the file named, or the copy SPIRE
-// ships when none is named.
+// loadSNPProducts reads the product data: the file named, or the copy this
+// module ships when none is named.
 func loadSNPProducts(path string) (*snpProductData, error) {
-	raw, source := shippedSNPProducts, "the SEV-SNP product data SPIRE ships"
+	raw, source := shippedSNPProducts, "the SEV-SNP product data this module ships"
 	if path != "" {
 		var err error
 		if raw, err = os.ReadFile(path); err != nil {
@@ -271,10 +271,10 @@ func (d *snpProductData) product(family, model byte) (*snpProduct, bool) {
 
 // SNPRule is the entry for SEV-SNP.
 type SNPRule struct {
-	// A machine must be named: a VLEK-signed report (the key of the cloud provider) or
+	// A chip must be named: a VLEK-signed report (the key of the cloud provider) or
 	// one without CHIP_ID is refused.
 	RequireMachineIdentity bool `json:"require_machine_identity"`
-	// The machines admitted, by CHIP_ID (hex); empty admits any named machine.
+	// The chips admitted, by CHIP_ID (hex); empty admits any named chip.
 	AllowedChipIDs []string `json:"allowed_chip_ids,omitempty"`
 	// The product lines admitted, named from the CPUID family and extended
 	// model of the report by the product data.
@@ -292,8 +292,8 @@ type SNPRule struct {
 	// verified now (report version 5), each with the reason the refusal
 	// gives, e.g. {"Milan": {"4": "AMD-SB-3034"}}.
 	RequiredMitigationBits map[string]map[string]string `json:"required_mitigation_bits,omitempty"`
-	// Per product line, required mitigation bits this Server admits Evidence
-	// without, each under a named waiver recorded whenever it applies, e.g.
+	// Per product line, the required mitigation bits that are waived. Each
+	// waiver has a name and is recorded whenever it is applied, e.g.
 	// {"Milan": {"4": "admitted without bit 4, AMD-SB-3034"}}. A bit waived
 	// must be one required.
 	MitigationWaivers map[string]map[string]string `json:"mitigation_waivers,omitempty"`
@@ -310,7 +310,7 @@ type SNPRule struct {
 // waived bit is required, every CHIP_ID is 64 octets of hex.
 func (s *SNPRule) validate() error {
 	if s.SMT != "forbid" && s.SMT != "allow-with-microcode-floor" {
-		return fmt.Errorf("platform rule: sevsnp.smt %q: forbid or allow-with-microcode-floor", s.SMT)
+		return fmt.Errorf("platform rule: sevsnp.smt %q: allowed values are 'forbid' and 'allow-with-microcode-floor'", s.SMT)
 	}
 	for _, name := range s.AllowedProducts {
 		if _, ok := s.products.byName[name]; !ok {
@@ -327,7 +327,7 @@ func (s *SNPRule) validate() error {
 		}
 		for component, v := range floor {
 			if _, ok := p.TCBLayout[component]; !ok || v < 0 || v > 255 {
-				return fmt.Errorf("platform rule: sevsnp.tcb_floors[%s]: %s=%d", name, component, v)
+				return fmt.Errorf("platform rule: sevsnp.tcb_floors[%s]: %s=%d: the component must be in the TCB layout of the product line, and the floor from 0 to 255", name, component, v)
 			}
 		}
 	}
@@ -401,15 +401,15 @@ func (s *SNPRule) check(c *snpClaims) (waived []string, err error) {
 	if c.policy>>17&1 != 1 || c.policy>>26 != 0 {
 		return fail("POLICY %#x: bit 17 must be one and bits 63:26 zero", c.policy)
 	}
-	// The machine
+	// The chip
 	if s.RequireMachineIdentity && (c.class != classByChip || len(c.chipID) == 0) {
-		return fail("the report names no machine (class %s)", c.class)
+		return fail("the report names no chip (class %s)", c.class)
 	}
 	if len(s.AllowedChipIDs) > 0 && !slices.ContainsFunc(s.AllowedChipIDs, func(h string) bool {
 		b, _ := hex.DecodeString(h)
 		return len(c.chipID) > 0 && bytes.Equal(b, c.chipID)
 	}) {
-		return fail("CHIP_ID %x… is not a listed machine", c.chipID[:min(8, len(c.chipID))])
+		return fail("CHIP_ID %x… is not a listed chip", c.chipID[:min(8, len(c.chipID))])
 	}
 	// The product line, from the product data
 	if !c.hasCPUID {

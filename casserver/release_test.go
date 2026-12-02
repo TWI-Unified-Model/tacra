@@ -179,7 +179,7 @@ func TestRelease(t *testing.T) {
 		_, err := x.a.Retrieve(context.Background(), in)
 		requireStatus(t, err, codes.PermissionDenied, "remote attestation failed")
 	})
-	t.Run("CEKpub that is no key of a suite of the container", func(t *testing.T) {
+	t.Run("CEKpub that is not a valid key for a container suite", func(t *testing.T) {
 		x := newReleaseTest(t)
 		in, _ := x.retrieval(t)
 		in.CEKPub = []byte("not a key")

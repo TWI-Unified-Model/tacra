@@ -40,7 +40,7 @@ func recordedSNPRule() *SNPRule {
 // refused.
 func recordedTDXRule() *TDXRule { return &TDXRule{AttributesRefused: "0x2000fff0"} }
 
-// testModules are the platform modules with the product data SPIRE ships.
+// testModules are the platform modules with the product data this module ships.
 func testModules(t *testing.T) []platformModule {
 	modules, err := platformModules(&Config{})
 	require.NoError(t, err)
@@ -121,10 +121,10 @@ func TestPlatformRuleSEVSNP(t *testing.T) {
 		{name: "no mitigation vectors", mutate: func(h *snpHost) { h.noMitVectors = true }, err: "carries no mitigation vector"},
 		{name: "ALIAS_CHECK_COMPLETE not set", mutate: func(h *snpHost) { h.platformInfo = 0x05 }, err: "PLATFORM_INFO bit 5"},
 		{name: "SMT forbidden", mutate: func(*snpHost) {}, rule: func(r *SNPRule) { r.SMT = "forbid" }, err: "SMT is enabled on the platform"},
-		{name: "machine identity required", mutate: func(h *snpHost) { h.byCSP, h.chipID = true, nil }, rule: func(r *SNPRule) { r.RequireMachineIdentity = true }, err: "names no machine"},
-		{name: "machine not listed", mutate: func(*snpHost) {}, rule: func(r *SNPRule) {
+		{name: "chip identity required", mutate: func(h *snpHost) { h.byCSP, h.chipID = true, nil }, rule: func(r *SNPRule) { r.RequireMachineIdentity = true }, err: "names no chip"},
+		{name: "chip not listed", mutate: func(*snpHost) {}, rule: func(r *SNPRule) {
 			r.AllowedChipIDs = []string{"ffff" + repeatHex("00", 62)}
-		}, err: "is not a listed machine"},
+		}, err: "is not a listed chip"},
 		{name: "no floor for the product", mutate: func(*snpHost) {}, rule: func(r *SNPRule) { delete(r.TCBFloors, "Milan") }, err: "no TCB floor is configured for Milan"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -232,7 +232,7 @@ func TestPlatformRuleLoadAndValidate(t *testing.T) {
 		_, err := parsePlatformRule([]byte(`{"tdx": {"td_attributes_refuse": "0x0"}}`), modules)
 		require.ErrorContains(t, err, "td_attributes_refuse")
 	})
-	t.Run("a null entry is no entry", func(t *testing.T) {
+	t.Run("a null entry is ignored", func(t *testing.T) {
 		rule, err := parsePlatformRule([]byte(`{"sevsnp": null, "tdx": {"td_attributes_refused": "0x0"}}`), modules)
 		require.NoError(t, err)
 		_, err = rule.Check(snpResult(gcpMilan()))
@@ -247,7 +247,7 @@ func TestPlatformRuleLoadAndValidate(t *testing.T) {
 }
 
 func TestSNPProducts(t *testing.T) {
-	t.Run("the product data SPIRE ships", func(t *testing.T) {
+	t.Run("the product data this module ships", func(t *testing.T) {
 		d, err := loadSNPProducts("")
 		require.NoError(t, err)
 		for _, tt := range []struct {
@@ -274,7 +274,7 @@ func TestSNPProducts(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, uint(3), d.byName["Venice"].TCBLayout["snp"])
 		_, ok := d.product(0x19, 0x01)
-		require.False(t, ok, "the file replaces the copy SPIRE ships")
+		require.False(t, ok, "the file replaces the copy this module ships")
 		_, err = loadSNPProducts(filepath.Join(t.TempDir(), "missing.json"))
 		require.ErrorContains(t, err, "sevsnp_products_path")
 	})

@@ -15,7 +15,7 @@ import (
 // Refusals of Attestation Results.
 var (
 	ErrEARSignature     = errors.New("the Attestation Results are not signed by the key provisioned for the issuing Verifier")
-	ErrEARProfile       = errors.New("the Attestation Results do not match the profile expected of the issuing Verifier")
+	ErrEARProfile       = errors.New("the Attestation Results do not match the profile expected from the issuing Verifier")
 	ErrEAROutsideWindow = errors.New("the Attestation Results were issued outside the accepted time window, too long ago or in the future")
 	ErrEARNonce         = errors.New("the Attestation Results report a nonce that does not match the binding value")
 	ErrEARNotAffirming  = errors.New("the Verifier did not affirm the Evidence")
@@ -24,7 +24,7 @@ var (
 
 // loadEARKey reads the EAR verification key of a Verifier: an EC P-256 public JWK,
 // or a PEM public key. The key is provisioned by the operator, never fetched
-// from the verifier.
+// from the Verifier.
 func loadEARKey(path string) (*ecdsa.PublicKey, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {

@@ -25,7 +25,7 @@ var ErrVaultUnavailable = errors.New("the Secret Vault is unavailable")
 // configuration names the kind; the kinds are listed in secretVaultKinds, and
 // another kind is a new type there. The rest of the Server sees a secretVault.
 type secretVaultKind interface {
-	// Name is the kind as the configuration spells it.
+	// Name is the kind as the configuration names it.
 	Name() string
 	// Validate checks the configuration of a Secret Vault of the kind.
 	Validate(c *SecretVaultConfig) error
@@ -129,13 +129,12 @@ type vaultInitiation struct {
 	FreshnessKind       constants.FreshnessKind             `json:"freshness_kind"`
 	Handle              string                              `json:"handle,omitempty"`
 	ExpiresInSeconds    int                                 `json:"expires_in,omitempty"` // the lifetime of the Handle, in seconds
-	MaxAgeSeconds       int                                 `json:"max_age,omitempty"`    // how old the Evidence may be, in seconds
 	Mode                constants.CredentialAcquisitionMode `json:"mode"`
 	AcceptableCEKSuites []string                            `json:"acceptable_cek,omitempty"`
 }
 
-// vaultRetrieval is the attest-retrieve request as the conduit forwards it
-// to the Secret Vault: the retrieve part of the flow, with the Evidence and
+// vaultRetrieval is the Retrieve-Credential request as the conduit forwards
+// it to the Secret Vault: the retrieve part of the flow, with the Evidence and
 // CEKpub.
 type vaultRetrieval struct {
 	FreshnessKind  constants.FreshnessKind  `json:"freshness_kind"`
@@ -149,8 +148,8 @@ type vaultRetrieval struct {
 	CEKPub         string                   `json:"cek_pub"`
 }
 
-// jsonVaultKind is the kind of Secret Vault of the proof of concept: the TACRA
-// calls as JSON over HTTPS, initiate and retrieve posted to /tacra/v1/initiate
+// jsonVaultKind is the kind of Secret Vault that appraises and seals: the
+// TACRA calls as JSON over HTTPS, initiate and retrieve posted to /tacra/v1/initiate
 // and /tacra/v1/retrieve under the URL of the Secret Vault, a refusal answered
 // as an HTTP status with an error code and a detail.
 type jsonVaultKind struct{}

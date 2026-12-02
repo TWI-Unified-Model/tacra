@@ -24,7 +24,6 @@ type session struct {
 	target         string
 	credentialType constants.CredentialType
 	hint           string
-	mode           constants.CredentialAcquisitionMode
 	workloadID     string
 	clientID       string
 	expires        time.Time
@@ -58,8 +57,8 @@ func (s *sessions) mint(ss session) ([]byte, error) {
 }
 
 // remember keeps the session under its Handle, in place of an earlier one
-// for the same Target, Credential Type, kind, Workload and Client, and forgets
-// every expired session.
+// for the same Target, Credential Type, Credential Hint, kind, Workload and
+// Client, and forgets every expired session.
 func (s *sessions) remember(handle []byte, ss session) {
 	key := hex.EncodeToString(handle)
 	s.mu.Lock()

@@ -23,8 +23,8 @@ const (
 	testTarget         = "spiffe://example.org"
 	testVaultTarget    = "https://api.example"
 	testPassportTarget = "https://passport.example"
-	testWorkloadID     = "entry-1"
-	testClientID       = "spiffe://example.org/spire/agent/x509pop/abc"
+	testWorkloadID     = "workload-1"
+	testClientID       = "client-1"
 	testProfile        = "application/vnd.veraison.tsm-report+cbor"
 )
 
@@ -111,11 +111,11 @@ func TestInitiate(t *testing.T) {
 	})
 	t.Run("a refusal of the Secret Vault is relayed", func(t *testing.T) {
 		x.vault.mu.Lock()
-		x.vault.initiateErr = &vaultRefusal{Status: http.StatusForbidden, Code: "unsupported-target", Detail: "not served"}
+		x.vault.initiateErr = &vaultRefusal{Status: http.StatusForbidden, Code: "unsupported-target", Detail: "not supported"}
 		x.vault.mu.Unlock()
 		defer func() { x.vault.mu.Lock(); x.vault.initiateErr = nil; x.vault.mu.Unlock() }()
 		_, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testVaultTarget})
-		requireStatus(t, err, codes.PermissionDenied, "unsupported-target: not served")
+		requireStatus(t, err, codes.PermissionDenied, "unsupported-target: not supported")
 	})
 	t.Run("a Handle of the Secret Vault outside the bounds of TACRA", func(t *testing.T) {
 		x.vault.mu.Lock()
@@ -126,6 +126,28 @@ func TestInitiate(t *testing.T) {
 		_, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testVaultTarget})
 		requireStatus(t, err, codes.Unavailable, "the Secret Vault answered a Handle of 8 octets; a present-nonce Handle has 16 to 64 octets")
 	})
+	t.Run("a Handle of the Secret Vault above the bounds of TACRA", func(t *testing.T) {
+		x.vault.mu.Lock()
+		handle := x.vault.handle
+		x.vault.handle = make([]byte, 65)
+		x.vault.mu.Unlock()
+		defer func() { x.vault.mu.Lock(); x.vault.handle = handle; x.vault.mu.Unlock() }()
+		_, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testVaultTarget})
+		requireStatus(t, err, codes.Unavailable, "the Secret Vault answered a Handle of 65 octets; a present-nonce Handle has 16 to 64 octets")
+	})
+}
+
+// The second call of an exchange with a Handle outside the bounds of TACRA is
+// refused with the size that came and the bounds.
+func TestHandleOutsideTheBounds(t *testing.T) {
+	x := newAcquirerTest(t)
+	for size, text := range map[int]string{
+		8:  "the Handle has 8 octets; a present-nonce Handle has 16 to 64 octets",
+		65: "the Handle has 65 octets; a present-nonce Handle has 16 to 64 octets",
+	} {
+		err := x.a.consumeSession(constants.FreshnessKindPresentNonce, make([]byte, size), testTarget, "x509", "", testWorkloadID, testClientID)
+		requireStatus(t, err, codes.InvalidArgument, text)
+	}
 }
 
 func TestEnroll(t *testing.T) {
@@ -301,7 +323,7 @@ func TestEnroll(t *testing.T) {
 		e.Target = testVaultTarget
 		e.CredentialType = "jwt"
 		_, err := x.a.Enroll(ctx, e)
-		requireStatus(t, err, codes.InvalidArgument, "is served in retrieve mode")
+		requireStatus(t, err, codes.InvalidArgument, "is in retrieve mode")
 	})
 }
 
@@ -392,7 +414,7 @@ func TestRetrieve(t *testing.T) {
 		r.Target = testTarget
 		r.CredentialType = "x509"
 		_, err := x.a.Retrieve(ctx, r)
-		requireStatus(t, err, codes.InvalidArgument, "is served in enroll mode")
+		requireStatus(t, err, codes.InvalidArgument, "is in enroll mode")
 	})
 }
 
@@ -480,8 +502,9 @@ func TestVaultErrorCodes(t *testing.T) {
 	require.Equal(t, codes.Unavailable, status.Code(vaultError(errors.New("connection refused"))))
 }
 
-// A policy is validated when the configuration is read. One that names a mode
-// or a RATS model outside TACRA all the same is refused, not served as another.
+// A policy is validated when the configuration is read. If a policy still
+// names a mode or a RATS model that TACRA does not define, the request is
+// refused.
 func TestPolicyOutsideTheModesAndTheRATSModels(t *testing.T) {
 	ctx := context.Background()
 
@@ -489,7 +512,7 @@ func TestPolicyOutsideTheModesAndTheRATSModels(t *testing.T) {
 		x := newAcquirerTest(t)
 		x.a.policies[testTarget].Mode = "renew"
 		_, err := x.a.Initiate(ctx, Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: testTarget})
-		requireStatus(t, err, codes.Internal, `the policy for Target "`+testTarget+`" names the mode "renew"`)
+		requireStatus(t, err, codes.Internal, `the policy for Target "`+testTarget+`" names the mode "renew"; the allowed modes are enroll and retrieve`)
 	})
 	t.Run("a RATS model that is neither passport nor background-check", func(t *testing.T) {
 		x := newAcquirerTest(t)
@@ -501,6 +524,6 @@ func TestPolicyOutsideTheModesAndTheRATSModels(t *testing.T) {
 			FreshnessKind: constants.FreshnessKindPresentNonce, FreshnessElement: res.Handle, CEKPub: []byte("cek-spki"),
 			Evidence: testEvidence(t, "sev_guest"), EvidenceProfile: testProfile, BindingMethod: constants.BindingMethod, BindingHash: constants.BindingHash,
 		})
-		requireStatus(t, err, codes.Internal, `the policy for Target "`+testVaultTarget+`" names the RATS model "oracle"`)
+		requireStatus(t, err, codes.Internal, `the policy for Target "`+testVaultTarget+`" names the RATS model "oracle"; the allowed models are passport and background-check`)
 	})
 }

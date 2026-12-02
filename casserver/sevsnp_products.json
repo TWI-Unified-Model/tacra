@@ -1,5 +1,5 @@
 {
-  "about": "The product data of AMD for the SEV-SNP platform module of the SPIRE Server: the product lines, the CPUID family and extended model that report each, and the byte of each component in TCB_VERSION. A product line without a layout is not decoded, so the platform rule refuses it. The file sevsnp_products_path names replaces this copy.",
+  "about": "The AMD product data for the SEV-SNP platform module of the CAS Server Plug-in: the product lines, the CPUID family and extended model that report each, and the byte of each component in TCB_VERSION. A product line without a layout is not decoded, so the platform rule refuses it. The file sevsnp_products_path names replaces this copy.",
   "products": [
     {
       "name": "Milan",

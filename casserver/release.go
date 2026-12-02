@@ -18,7 +18,7 @@ import (
 
 // The key-block attributes and the validity of a credential that this Server
 // releases from a Secret Vault it reads itself: a bearer credential, which the
-// Workload presents to authenticate itself, valid for an hour before the
+// Workload presents to authenticate itself, valid for 3600 seconds before the
 // Workload retrieves it again.
 const (
 	releasedPurpose         = "authenticate"
@@ -36,8 +36,8 @@ func (a *Acquirer) release(ctx context.Context, p *Policy, in Retrieval, profile
 	if err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "%v", err)
 	}
-	if !slices.ContainsFunc(p.AcceptableCEKSuites, func(token string) bool {
-		accepted, ok := container.SuiteOf(token)
+	if !slices.ContainsFunc(p.AcceptableCEKSuites, func(name string) bool {
+		accepted, ok := container.SuiteOf(name)
 		return ok && accepted == suite
 	}) {
 		return nil, status.Errorf(codes.InvalidArgument, "CEKpub is of the suite %s, which is not acceptable for Target %q", suite.KEM, p.Name)
@@ -47,7 +47,7 @@ func (a *Acquirer) release(ctx context.Context, p *Policy, in Retrieval, profile
 		return nil, err
 	}
 	// The Credential Type is checked after the attestation, as in Enroll.
-	if err := p.servesCredentialType(in.CredentialType); err != nil {
+	if err := p.supportsCredentialType(in.CredentialType); err != nil {
 		return nil, err
 	}
 	stored, err := a.store.Read(ctx, p.SecretPath)

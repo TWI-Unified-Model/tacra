@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/TWI-Unified-Model/tacra/constants"
@@ -16,10 +17,10 @@ var enrollableCredentialTypes = []constants.CredentialType{constants.CredentialT
 // The CSK algorithms this Server accepts, by the names acceptable_csk carries.
 var supportedCSKAlgorithms = []string{"ecdsa-p256-sha256"}
 
-// Config is the credential_acquisition block of the experimental
-// configuration of the Server.
+// Config is the credential_acquisition block in the configuration of the
+// host.
 type Config struct {
-	// Target holds the policy for each Target this Server serves, keyed by the
+	// Target holds the policy for each Target this Server supports, keyed by the
 	// Target name: the octet string the Workload names in its calls.
 	Target map[string]*TargetConfig `hcl:"target" json:"target,omitempty"`
 
@@ -34,7 +35,7 @@ type Config struct {
 	AcceptableEvidence []string `hcl:"acceptable_evidence" json:"acceptable_evidence,omitempty"`
 
 	// EARMaxAge is how old Attestation Results may be: a duration with its unit,
-	// as Go writes it, for example 120s or 2m; the default is 120s.
+	// as Go reads it, for example 120s or 2m; the default is 120s.
 	EARMaxAge string `hcl:"ear_max_age" json:"ear_max_age,omitempty"`
 
 	// EARSkew is how far in the future Attestation Results may be dated: a
@@ -48,14 +49,13 @@ type Config struct {
 
 	// SecretVault is the Secret Vault behind the Targets in retrieve mode.
 	SecretVault *SecretVaultConfig `hcl:"secret_vault" json:"secret_vault,omitempty"`
-	// CredentialAuthority is the Credential Authority that mints the
-	// certificates of Enrollment for a host of this Server that has no CA of
-	// its own. A host with its own CA configures none and mints from the result
-	// of Enroll.
+	// CredentialAuthority is the Credential Authority that issues the
+	// Enrollment certificates for a host that has no CA of its own. A host with
+	// its own CA configures none and mints from the result of Enroll.
 	CredentialAuthority *CredentialAuthorityConfig `hcl:"credential_authority" json:"credential_authority,omitempty"`
 
 	// PlatformRulePath is the file holding the platform rule applied to
-	// affirming Attestation Results of every Target: the machine, the product
+	// affirming Attestation Results of every Target: the chip, the product
 	// line, the TCB floors, the mitigations and the guest policy for SEV-SNP,
 	// the TD attributes for TDX. The guest policy is the POLICY field of the
 	// SEV-SNP report: the launch settings of the guest, among them whether
@@ -63,8 +63,8 @@ type Config struct {
 	// only the debug and migration bits of the guest policy are refused.
 	PlatformRulePath string `hcl:"platform_rule_path" json:"platform_rule_path,omitempty"`
 
-	// SEVSNPProductsPath is the file holding the product data of AMD the
-	// platform module for SEV-SNP reads reports with: the product lines, the
+	// SEVSNPProductsPath is the file holding the AMD product data with which
+	// the platform module for SEV-SNP reads reports: the product lines, the
 	// CPUID family and extended model that report each, and the byte of each
 	// component in TCB_VERSION. Without it, the Server uses the copy it ships.
 	// The file is JSON, in the format of that copy.
@@ -73,21 +73,23 @@ type Config struct {
 
 // TargetConfig is the policy for one Target.
 type TargetConfig struct {
-	// Mode is enroll or retrieve.
+	// Mode is one value: enroll or retrieve. With RetrieveCredentialTypes, the
+	// policy for a Target in enroll mode supports both modes.
 	Mode constants.CredentialAcquisitionMode `hcl:"mode" json:"mode,omitempty"`
 
-	// CredentialTypes are the Credential Types served for the Target.
-	// Enrollment serves x509 and wic.
+	// CredentialTypes are the Credential Types supported for the Target.
+	// Enrollment supports x509 and wic. The default in enroll mode is x509, and
+	// in retrieve mode every Credential Type of TACRA.
 	CredentialTypes []constants.CredentialType `hcl:"credential_types" json:"credential_types,omitempty"`
 
-	// FreshnessKind is the Freshness Kind of the exchanges of the Target. This
-	// Server issues present-nonce Handles; a Target in retrieve mode uses
-	// the kind its Secret Vault answers.
+	// FreshnessKind is the Freshness Kind of the exchanges for the Target.
+	// present-nonce is the only kind supported: this Server issues present-nonce
+	// Handles, and refuses a Secret Vault that answers another kind.
 	FreshnessKind constants.FreshnessKind `hcl:"freshness_kind" json:"freshness_kind,omitempty"`
 
 	// ExpiresIn is the lifetime of a Freshness Handle: a duration with its unit,
-	// for example 300s; the default is 300s, and TACRA recommends at least
-	// 60s.
+	// for example 300s; the default is 300s. TACRA recommends at least 60s, and
+	// a shorter lifetime is refused.
 	ExpiresIn string `hcl:"expires_in" json:"expires_in,omitempty"`
 
 	// Verifiers names the Verifiers whose Attestation Results the policy
@@ -95,28 +97,31 @@ type TargetConfig struct {
 	// Verifiers the Server asks when the RATS model is passport.
 	Verifiers []string `hcl:"verifiers" json:"verifiers,omitempty"`
 
-	// RATSModel is, for a Target in retrieve mode, passport or
-	// background-check (the default): who asks the Verifier, this Server or
-	// the Secret Vault.
+	// RATSModel is, for a Target in retrieve mode, one value: passport or
+	// background-check (the default). It says who asks the Verifier: this
+	// Server or the Secret Vault.
 	RATSModel constants.RATSModel `hcl:"rats_model" json:"rats_model,omitempty"`
 
 	// AcceptableCSKAlgorithms lists the CSK algorithms the Credential Authority
 	// accepts for enrollment (default ecdsa-p256-sha256).
 	AcceptableCSKAlgorithms []string `hcl:"acceptable_csk" json:"acceptable_csk,omitempty"`
 
-	// Measurements lists the launch measurements admitted, in hex. A
-	// measurement not listed is refused unless AllowAnyMeasurement is set.
+	// Measurements lists, in hex, the launch measurements of the software that
+	// may acquire a credential for this Target. A measurement that is not
+	// listed is refused unless AllowAnyMeasurement is set.
 	Measurements []string `hcl:"measurements" json:"measurements,omitempty"`
 
-	// AllowAnyMeasurement admits any affirming Attestation Results whatever
-	// the launch measurement. For bring-up only.
+	// AllowAnyMeasurement admits any launch measurement that the Verifier
+	// affirms; the platform rule still applies. It is meant for the time
+	// before the launch measurements of a deployment are known.
 	AllowAnyMeasurement bool `hcl:"allow_any_measurement" json:"allow_any_measurement,omitempty"`
-	// RetrieveCredentialTypes makes a Target in enroll mode serve both modes:
-	// it lists the Credential Types that the Target releases from the Secret
-	// Vault. A request that names one of them is answered in retrieve mode, and
-	// every other request in enroll mode. The Verifiers and the launch
-	// measurements of the Target apply to both. The Secret Vault must be one
-	// that this Server reads itself.
+	// RetrieveCredentialTypes lists, for a Target in enroll mode, the
+	// Credential Types that Retrieval releases for the Target from the Secret
+	// Vault. With it, the policy for the Target supports both modes: a request
+	// that names one of these Credential Types is answered in retrieve mode, and
+	// every other request in enroll mode. The same Verifiers and launch
+	// measurements apply in both modes. It requires a Secret Vault that this
+	// Server reads itself.
 	RetrieveCredentialTypes []constants.CredentialType `hcl:"retrieve_credential_types" json:"retrieve_credential_types,omitempty"`
 	// SecretPath is, in a Secret Vault that this Server reads itself, the path
 	// of the credential that Retrieval releases for the Target.
@@ -148,7 +153,7 @@ type CredentialAuthorityConfig struct {
 	// Credential Authority serves TLS.
 	CAPath string `hcl:"ca_path" json:"ca_path,omitempty"`
 	// Provisioner, for the kind step-ca, is the name of the JWK provisioner
-	// that this Server requests certificates as.
+	// under which this Server requests certificates.
 	Provisioner string `hcl:"provisioner" json:"provisioner,omitempty"`
 	// ProvisionerKeyPath, for the kind step-ca, is the file holding the
 	// private key of that provisioner: an EC P-256 JWK.
@@ -162,8 +167,8 @@ type VerifierConfig struct {
 	// default and the only kind for now.
 	VerifierKind string `hcl:"kind" json:"kind,omitempty"`
 
-	// URL is the base URL of the API of the Verifier: for the Veraison kind,
-	// its challenge-response API.
+	// URL is the base URL of the Verifier API: for the Veraison kind, its
+	// challenge-response API.
 	URL string `hcl:"url" json:"url,omitempty"`
 
 	// CAPath is the file holding the certificate of the CA that signed the TLS
@@ -171,13 +176,14 @@ type VerifierConfig struct {
 	// rotates its own certificate under it without a change here.
 	CAPath string `hcl:"ca_path" json:"ca_path,omitempty"`
 
-	// EARKeyPath, for the Veraison kind, is the file holding the public key the
-	// Verifier signs its Attestation Results with: an EC P-256 public JWK, or
-	// a PEM public key. It is provisioned, never fetched.
+	// EARKeyPath, for the Veraison kind, is the file holding the public key that
+	// verifies the signature of the Attestation Results of the Verifier: an EC
+	// P-256 public JWK, or a PEM public key. It is provisioned, never fetched.
 	EARKeyPath string `hcl:"ear_key_path" json:"ear_key_path,omitempty"`
 
 	// Provider is the TSM report provider of the Evidence this Verifier
-	// appraises: sev_guest or tdx_guest.
+	// appraises. One value: sev_guest or tdx_guest. A Verifier that appraises
+	// both is configured under two names, one for each provider.
 	Provider string `hcl:"provider" json:"provider,omitempty"`
 	// EvidenceMediaTypes lists the media types of the Evidence this Verifier
 	// appraises when the Evidence is not a TSM report, for example
@@ -186,8 +192,9 @@ type VerifierConfig struct {
 	// Verifier for its provider.
 	EvidenceMediaTypes []string `hcl:"evidence_media_types" json:"evidence_media_types,omitempty"`
 
-	// Submods, for the Veraison kind, names the EAR submodules the Verifier speaks
-	// for, each of a platform family: SEVSNP, TDX, PSA_IOT.
+	// Submods, for the Veraison kind, lists the EAR submodules that the Verifier
+	// speaks for. Allowed values are SEVSNP, TDX and PSA_IOT, one for each
+	// platform family.
 	Submods []string `hcl:"submods" json:"submods,omitempty"`
 }
 
@@ -199,7 +206,7 @@ type SecretVaultConfig struct {
 	// Vault that this Server reads itself.
 	SecretVaultKind string `hcl:"kind" json:"kind,omitempty"`
 
-	// URL is the base URL of the API of the Secret Vault.
+	// URL is the base URL of the Secret Vault API.
 	URL string `hcl:"url" json:"url,omitempty"`
 
 	// CAPath is the file holding the certificate of the CA that signed the TLS
@@ -209,7 +216,7 @@ type SecretVaultConfig struct {
 
 	// ClientCertPath and ClientKeyPath, when set, are the certificate and key
 	// this Server presents to the Secret Vault instead of the ones it presents to
-	// the verifiers.
+	// the Verifiers.
 	ClientCertPath string `hcl:"client_cert_path" json:"client_cert_path,omitempty"`
 	ClientKeyPath  string `hcl:"client_key_path" json:"client_key_path,omitempty"`
 	// Mount is, for the kind hashicorp, the mount of the key-value secrets
@@ -236,9 +243,9 @@ type Policy struct {
 	// whose Secret Vault this Server reads itself.
 	SecretPath          string
 	AcceptableCEKSuites []string
-	// Retrieve is set for a Target that serves both modes: the policy for the
-	// Credential Types that the Target releases by Retrieval
-	// (retrieve_credential_types). It is nil for a Target that serves one mode.
+	// Retrieve is set when the policy for a Target supports both modes: it is
+	// the policy for the Credential Types that Retrieval releases for the Target
+	// (retrieve_credential_types). It is nil otherwise.
 	Retrieve *Policy
 	// CertificateName and CertificateValidity are what the configured
 	// Credential Authority certifies for the Target.
@@ -361,7 +368,7 @@ func (t *TargetConfig) policy(name string, c *Config) (*Policy, error) {
 			p.Measurements = append(p.Measurements, b)
 		}
 		if len(p.Measurements) == 0 && !p.AllowAnyMeasurement {
-			return fail("measurements is required, or allow_any_measurement for bring-up")
+			return fail("measurements is required, unless allow_any_measurement is set")
 		}
 		if c.CredentialAuthority != nil && t.CertificateName == "" {
 			return fail("certificate_name is required: the credential_authority assigns the name of the certificate")
@@ -424,7 +431,7 @@ func (t *TargetConfig) policy(name string, c *Config) (*Policy, error) {
 				p.Measurements = append(p.Measurements, b)
 			}
 			if len(p.Measurements) == 0 && !p.AllowAnyMeasurement {
-				return fail("measurements is required, or allow_any_measurement for bring-up")
+				return fail("measurements is required, unless allow_any_measurement is set")
 			}
 			for _, ct := range p.CredentialTypes {
 				if !slices.Contains(constants.CredentialTypes(), ct) {
@@ -475,7 +482,7 @@ func (t *TargetConfig) policy(name string, c *Config) (*Policy, error) {
 		return fail("expires_in: %v", err)
 	}
 	if expiresIn < time.Minute {
-		return fail("expires_in %s is below the minimum of %s that TACRA recommends for a Freshness Handle", expiresIn, time.Minute)
+		return fail("expires_in %s is below the minimum of %s that TACRA recommends for a Freshness Handle", inSeconds(expiresIn), inSeconds(time.Minute))
 	}
 	p.ExpiresIn = expiresIn
 	if p.Retrieve != nil {
@@ -512,6 +519,11 @@ func (t *TargetConfig) storePolicy(p *Policy) error {
 		}
 	}
 	return nil
+}
+
+// inSeconds writes a duration in seconds, the unit of the documents.
+func inSeconds(d time.Duration) string {
+	return strconv.FormatFloat(d.Seconds(), 'f', -1, 64) + "s"
 }
 
 func parseDuration(s string, def time.Duration) (time.Duration, error) {

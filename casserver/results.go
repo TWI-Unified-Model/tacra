@@ -22,5 +22,5 @@ type attestationResults struct {
 	// annotated, or nil with PSAErr saying why.
 	PSA    *psaClaims
 	PSAErr error
-	waived []string // what the platform rule admitted the results without
+	waived []string // the platform rule waivers applied to admit the results
 }

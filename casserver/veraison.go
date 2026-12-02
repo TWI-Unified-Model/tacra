@@ -30,7 +30,8 @@ type veraisonKind struct{}
 
 // earProfile is how an EAR names its own format, in eat_profile. Attestation
 // Results that name another are not what a Verifier of this kind issues, and
-// are refused with both names.
+// are refused with both names. The value is the one that the package
+// github.com/veraison/ear exports as EatProfile.
 const earProfile = "tag:github.com,2023:veraison/ear"
 
 // veraisonFamilies is the platform family of each EAR submodule a Verifier of
@@ -86,7 +87,7 @@ type veraisonVerifier struct {
 	mediaTypes []string // the media types of the Evidence it appraises outside a TSM report
 	url        string
 	client     *http.Client
-	key        *ecdsa.PublicKey // the key its Attestation Results are signed with
+	key        *ecdsa.PublicKey // the public key that verifies the signature of its Attestation Results
 	submods    []string         // the EAR submodules it speaks for
 	window     resultsWindow
 }
@@ -208,6 +209,8 @@ func (v *veraisonVerifier) Verify(jws string, expectedNonce []byte) (*attestatio
 			if res.PSA != nil {
 				res.Measurement = res.PSA.measurement
 			}
+		default:
+			return nil, fmt.Errorf("%w: the EAR submodule %q has no platform family", ErrEARMalformed, name)
 		}
 		return res, nil
 	}

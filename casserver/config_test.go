@@ -54,8 +54,8 @@ func TestConfigValidate(t *testing.T) {
 		{name: "no verifiers", mutate: func(c *Config) { c.Target["spiffe://example.org"].Verifiers = nil }, err: "at least one Verifier must be configured"},
 		{name: "Verifier not configured", mutate: func(c *Config) { c.Target["spiffe://example.org"].Verifiers = []string{"tdx"} }, err: `Verifier "tdx" is not configured`},
 		{name: "measurement not hex", mutate: func(c *Config) { c.Target["spiffe://example.org"].Measurements = []string{"zz"} }, err: `measurement "zz" is not hex`},
-		{name: "measurements required", mutate: func(c *Config) { c.Target["spiffe://example.org"].Measurements = nil }, err: "measurements is required, or allow_any_measurement"},
-		{name: "expires_in too short", mutate: func(c *Config) { c.Target["spiffe://example.org"].ExpiresIn = "30s" }, err: "is below the minimum of 1m0s"},
+		{name: "measurements required", mutate: func(c *Config) { c.Target["spiffe://example.org"].Measurements = nil }, err: "measurements is required, unless allow_any_measurement is set"},
+		{name: "expires_in too short", mutate: func(c *Config) { c.Target["spiffe://example.org"].ExpiresIn = "30s" }, err: "expires_in 30s is below the minimum of 60s"},
 		{name: "expires_in malformed", mutate: func(c *Config) { c.Target["spiffe://example.org"].ExpiresIn = "soon" }, err: "expires_in"},
 		{name: "retrieve needs a Secret Vault", mutate: func(c *Config) { c.Target["spiffe://example.org"].Mode = constants.CredentialAcquisitionModeRetrieve }, err: "retrieve mode needs a secret_vault"},
 		{name: "retrieve passport needs verifiers", mutate: func(c *Config) {
@@ -102,7 +102,7 @@ func TestConfigValidate(t *testing.T) {
 		})
 	}
 
-	t.Run("allow_any_measurement for bring-up", func(t *testing.T) {
+	t.Run("allow_any_measurement in place of measurements", func(t *testing.T) {
 		c := validConfig()
 		c.Target["spiffe://example.org"].Measurements = nil
 		c.Target["spiffe://example.org"].AllowAnyMeasurement = true

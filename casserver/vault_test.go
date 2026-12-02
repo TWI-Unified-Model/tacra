@@ -73,6 +73,26 @@ func newTestVaultClient(f *mockVault) *jsonVault {
 	return &jsonVault{url: f.server.URL, client: f.server.Client()}
 }
 
+// The answer of a Secret Vault at initiation as it is on the wire, written by
+// hand: the test holds the names of the members in place, and a member that
+// the plug-in does not read is ignored.
+func TestVaultInitiationOnTheWire(t *testing.T) {
+	handle := []byte("vault-handle-0123456789abcdef012")
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"freshness_kind":"present-nonce","handle":"` + base64.RawURLEncoding.EncodeToString(handle) +
+			`","expires_in":120,"mode":"retrieve","acceptable_cek":["MLKEM768-P256+HKDF-SHA256+AES-256-GCM"],"a_member_not_read":true}`))
+	}))
+	t.Cleanup(server.Close)
+	v := &jsonVault{url: server.URL, client: server.Client()}
+	vi, got, err := v.Initiate(context.Background(), "https://api.example", "jwt", "")
+	require.NoError(t, err)
+	require.Equal(t, handle, got)
+	require.Equal(t, constants.FreshnessKindPresentNonce, vi.FreshnessKind)
+	require.Equal(t, constants.CredentialAcquisitionModeRetrieve, vi.Mode)
+	require.Equal(t, 120, vi.ExpiresInSeconds)
+	require.Equal(t, []string{"MLKEM768-P256+HKDF-SHA256+AES-256-GCM"}, vi.AcceptableCEKSuites)
+}
+
 func TestVaultClient(t *testing.T) {
 	f := newMockVault(t)
 	v := newTestVaultClient(f)

@@ -16,7 +16,10 @@ import (
 // triple whose measurements are the fields from the report. The measurement
 // keys are those of the AMD SEV-SNP CoRIM profile
 // (draft-deeglaze-amd-sev-snp-corim-profile), which go-gen-ref, the converter
-// of the Veraison scheme, writes as literals; no package exports them.
+// of the Veraison scheme, writes as literals; no package exports them. The
+// two keys of the mitigation vectors, 4032 and 4096, are not in the profile,
+// which describes reports before version 5: they follow its rule for a field
+// of the report.
 const (
 	mKeyPolicy       = 2    // POLICY, a raw value of 8 octets
 	mKeyPlatformInfo = 7    // PLATFORM_INFO, a raw value of 8 octets
@@ -154,7 +157,7 @@ func parseSNPClaims(raw json.RawMessage) (*snpClaims, error) {
 				out.platformInfo = v
 			case mKeyLaunchMit:
 				out.launchMitVector = v
-			default:
+			case mKeyCurrentMit:
 				out.currentMitVector = v
 			}
 		case mKeyReportedTCB, mKeyCommittedTCB:
@@ -177,7 +180,7 @@ func parseSNPClaims(raw json.RawMessage) (*snpClaims, error) {
 				out.family = byte(v) //nolint:gosec // one octet
 			case mKeyModel:
 				out.model = byte(v) //nolint:gosec // one octet
-			default:
+			case mKeyStepping:
 				out.stepping = byte(v) //nolint:gosec // one octet
 			}
 		case mKeyChipID:

@@ -176,9 +176,9 @@ func (s *stepCA) Sign(ctx context.Context, csrDER []byte, name string, validity 
 	return chain, nil
 }
 
-// IssueCertificate has the configured Credential Authority certify the key of
-// the CSR of an Enrollment that Enroll admitted, under the name that the
-// policy for the Target assigns. It returns the certificate chain, leaf first,
+// IssueCertificate has the configured Credential Authority certify the key in
+// the CSR that Enroll admitted, under the name that the policy for the Target
+// assigns. It returns the certificate chain, leaf first,
 // as DER. A host with a CA of its own does not call it.
 func (a *Acquirer) IssueCertificate(ctx context.Context, res *EnrollmentResult) ([][]byte, error) {
 	if a.authority == nil {
