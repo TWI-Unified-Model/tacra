@@ -46,13 +46,19 @@ removed first. `step1`, `step2` and `refusals` can be repeated in any order.
 
 Needed on the computer: Docker with buildx, and bash. `build` also needs
 make, git and jq, which the Veraison deployment asks for, about 40 GB of
-disk, and 20 to 25 minutes the first time on eight cores.
+disk, and 30 to 35 minutes the first time on eight cores. The guide is
+checked from an empty computer on Linux x86-64 and on Linux arm64, and on a
+Mac with Apple silicon and Docker Desktop for `up` and the steps, with
+images built on Linux arm64.
 
 The demonstration runs everything itself, Veraison included, on its own
 network (`twi-demo`), in its own containers (`twi-demo-*`) and volumes, with
 its configuration in `deploy/config/demo` (ignored by Git). It publishes no
 port on the host. A local deployment created by `components.sh deploy`, its
-Veraison included, is not touched, and `down` leaves nothing.
+Veraison included, is not touched. `down` removes everything that `up`
+created. What `build` created stays: the images, and the Veraison deployment
+as its build leaves it, six containers that are not started, with their
+network and volumes.
 
 ## What Runs
 
