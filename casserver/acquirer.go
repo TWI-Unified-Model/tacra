@@ -42,21 +42,21 @@ type Acquirer struct {
 // Verifiers and the TLS material, and refuses a configuration that it does
 // not support.
 func New(c *Config, log logrus.FieldLogger) (*Acquirer, error) {
-	policies, err := c.Validate()
+	modules, err := platformModules(c)
+	if err != nil {
+		return nil, fmt.Errorf("credential_acquisition: %w", err)
+	}
+	policies, err := c.validate(modules)
 	if err != nil {
 		return nil, err
 	}
 	maxAge, _ := parseDuration(c.EARMaxAge, 2*time.Minute)
 	skew, _ := parseDuration(c.EARSkew, 5*time.Second)
-	verifiers, err := newVerifiers(c, resultsWindow{maxAge: maxAge, skew: skew, now: time.Now})
+	verifiers, err := newVerifiers(c, resultsWindow{maxAge: maxAge, skew: skew, now: time.Now}, modules)
 	if err != nil {
 		return nil, fmt.Errorf("credential_acquisition: %w", err)
 	}
 	vault, store, err := newSecretVault(c)
-	if err != nil {
-		return nil, fmt.Errorf("credential_acquisition: %w", err)
-	}
-	modules, err := platformModules(c)
 	if err != nil {
 		return nil, fmt.Errorf("credential_acquisition: %w", err)
 	}
@@ -525,13 +525,10 @@ func (a *Acquirer) appraise(ctx context.Context, p *Policy, evidence []byte, pro
 		for _, w := range waived {
 			a.log.WithField("verifier", name).WithField("waiver", w).Warn("Attestation Results admitted under a waiver of the platform rule")
 		}
-	} else if res.SNP != nil {
-		// Without a platform rule, the guest policy alone: no debug, no migration.
-		if res.SNP.policy>>19&1 == 1 {
-			return nil, status.Error(codes.PermissionDenied, "remote attestation failed: the guest policy has DEBUG set")
-		}
-		if res.SNP.policy>>18&1 == 1 {
-			return nil, status.Error(codes.PermissionDenied, "remote attestation failed: the guest policy has MIGRATE_MA set")
+	} else if c, ok := res.Claims.(claimsWithoutRule); ok {
+		// Without a platform rule, the refusals the family has of its own.
+		if err := c.refusedWithoutRule(); err != nil {
+			return nil, status.Errorf(codes.PermissionDenied, "remote attestation failed: %v", err)
 		}
 	}
 	return res, nil

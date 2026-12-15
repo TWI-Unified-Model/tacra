@@ -41,7 +41,7 @@ func psaAnnotated(measurements ...[]byte) map[string]any {
 func TestRouteByMediaType(t *testing.T) {
 	f := newMockVerifier(t)
 	verifiers := newTestVerifiers(f, nil, resultsWindow{})
-	verifiers["psa"] = &veraisonVerifier{name: "psa", mediaTypes: []string{psaTokenMediaType}, submods: []string{"PSA_IOT"}}
+	verifiers["psa"] = &veraisonVerifier{name: "psa", mediaTypes: []string{psaTokenMediaType}, submods: []string{"PSA_IOT"}, modules: testEARModules()}
 	token := []byte{0xd2, 0x84} // the first octets of a COSE_Sign1: no TSM report, no provider
 
 	t.Run("the Verifier that lists the media type of the Evidence", func(t *testing.T) {
@@ -69,15 +69,16 @@ func TestVeraisonVerifyPSA(t *testing.T) {
 	key := newTestKey(t)
 	nonce := bytes.Repeat([]byte{0x42}, 64)
 	window := resultsWindow{maxAge: 2 * time.Minute, skew: 5 * time.Second, now: func() time.Time { return now }}
-	v := &veraisonVerifier{name: "psa", key: &key.PublicKey, mediaTypes: []string{psaTokenMediaType}, submods: []string{"PSA_IOT"}, window: window}
+	v := &veraisonVerifier{name: "psa", key: &key.PublicKey, mediaTypes: []string{psaTokenMediaType}, submods: []string{"PSA_IOT"}, modules: testEARModules(), window: window}
 
 	t.Run("affirming results give the measurement of the software component", func(t *testing.T) {
 		res, err := v.Verify(signEAR(t, key, nonce, now, "PSA_IOT", "affirming", psaAnnotated(psaMeasurement)), nonce)
 		require.NoError(t, err)
 		require.Equal(t, familyPSA, res.Family)
 		require.Equal(t, psaMeasurement, res.Measurement)
-		require.NotNil(t, res.PSA)
-		require.Equal(t, psaImplementationID, res.PSA.implementationID)
+		claims, ok := res.Claims.(*psaClaims)
+		require.True(t, ok)
+		require.Equal(t, psaImplementationID, claims.implementationID)
 	})
 	t.Run("results that are not affirming are refused", func(t *testing.T) {
 		_, err := v.Verify(signEAR(t, key, nonce, now, "PSA_IOT", "warning", psaAnnotated(psaMeasurement)), nonce)
@@ -86,12 +87,12 @@ func TestVeraisonVerifyPSA(t *testing.T) {
 	t.Run("a token with two software components has no single measurement", func(t *testing.T) {
 		res, err := v.Verify(signEAR(t, key, nonce, now, "PSA_IOT", "affirming", psaAnnotated(psaMeasurement, psaMeasurement)), nonce)
 		require.NoError(t, err)
-		require.Nil(t, res.PSA)
-		require.ErrorIs(t, res.PSAErr, ErrPSAClaims)
+		require.Nil(t, res.Claims)
+		require.ErrorIs(t, res.ClaimsErr, ErrPSAClaims)
 		require.Empty(t, res.Measurement)
 	})
 	t.Run("the kind accepts the submodule in its configuration", func(t *testing.T) {
-		require.NoError(t, veraisonKind{}.Validate(&VerifierConfig{URL: "https://verifier.example", EARKeyPath: "key", Submods: []string{"PSA_IOT"}, EvidenceMediaTypes: []string{psaTokenMediaType}}))
+		require.NoError(t, veraisonKind{}.Validate(&VerifierConfig{URL: "https://verifier.example", EARKeyPath: "key", Submods: []string{"PSA_IOT"}, EvidenceMediaTypes: []string{psaTokenMediaType}}, testModules(t)))
 	})
 }
 
@@ -105,16 +106,16 @@ func TestPlatformRulePSA(t *testing.T) {
 	require.NoError(t, err)
 
 	t.Run("a platform whose Implementation ID the rule lists is admitted", func(t *testing.T) {
-		waived, err := rule.Check(&attestationResults{Family: familyPSA, PSA: &psaClaims{implementationID: psaImplementationID, measurement: psaMeasurement}})
+		waived, err := rule.Check(&attestationResults{Family: familyPSA, Claims: &psaClaims{implementationID: psaImplementationID, measurement: psaMeasurement}})
 		require.NoError(t, err)
 		require.Empty(t, waived)
 	})
 	t.Run("another Implementation ID is refused", func(t *testing.T) {
-		_, err := rule.Check(&attestationResults{Family: familyPSA, PSA: &psaClaims{implementationID: bytes.Repeat([]byte{0x99}, 32)}})
+		_, err := rule.Check(&attestationResults{Family: familyPSA, Claims: &psaClaims{implementationID: bytes.Repeat([]byte{0x99}, 32)}})
 		require.ErrorIs(t, err, ErrPlatform)
 	})
 	t.Run("results without readable claims are refused", func(t *testing.T) {
-		_, err := rule.Check(&attestationResults{Family: familyPSA, PSAErr: ErrPSAClaims})
+		_, err := rule.Check(&attestationResults{Family: familyPSA, ClaimsErr: ErrPSAClaims})
 		require.ErrorIs(t, err, ErrPlatform)
 		require.ErrorIs(t, err, ErrPSAClaims)
 	})

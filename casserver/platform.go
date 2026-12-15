@@ -41,16 +41,41 @@ type PlatformRule struct {
 
 // A platformModule is the plug-in module of the Server for one platform
 // family: the Server-side counterpart of the Platform Plug-In of the Attester. It
-// parses and validates the entry of the family in the platform rule into the
-// rule it applies to the Attestation Results of the family. A new family, CCA
-// for example, is a new module in platformModules; the rest of the Server does
-// not change.
+// defines the claims of the family, and it parses and validates the entry of
+// the family in the platform rule into the rule it applies to those claims. A
+// new family, CCA for example, is a new module in platformModules; the rest of
+// the Server does not change.
 type platformModule interface {
 	// Family is the family: the key of its entry in the platform rule file,
 	// and the name verified Attestation Results carry.
 	Family() string
 	// ParseRule parses and validates the entry of the family.
 	ParseRule(raw json.RawMessage) (familyRule, error)
+}
+
+// An earModule is the platformModule of a family that a Verifier of the
+// Veraison kind appraises: it reads the claims of the family from the EAR of
+// such a Verifier.
+type earModule interface {
+	platformModule
+	// EARSubmodule is the EAR submodule under which the Verifier reports the
+	// family.
+	EARSubmodule() string
+	// ReadEAR reads the claims of the family from the Evidence the Verifier
+	// annotated in that submodule.
+	ReadEAR(annotated json.RawMessage) (familyClaims, error)
+}
+
+// earModules returns, by EAR submodule, the modules of the families that a
+// Verifier of the Veraison kind appraises.
+func earModules(modules []platformModule) map[string]earModule {
+	bySubmodule := make(map[string]earModule, len(modules))
+	for _, m := range modules {
+		if e, ok := m.(earModule); ok {
+			bySubmodule[e.EARSubmodule()] = e
+		}
+	}
+	return bySubmodule
 }
 
 // A familyRule is the parsed entry of one family in the platform rule.
@@ -135,6 +160,17 @@ func decodeEntry(raw json.RawMessage, v any) error {
 type snpModule struct{ products *snpProductData }
 
 func (*snpModule) Family() string { return familySEVSNP }
+
+func (*snpModule) EARSubmodule() string { return "SEVSNP" }
+
+// ReadEAR reads the fields of the attestation report from the annotated CoMID.
+func (*snpModule) ReadEAR(annotated json.RawMessage) (familyClaims, error) {
+	c, err := parseSNPClaims(annotated)
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
+}
 
 func (m *snpModule) ParseRule(raw json.RawMessage) (familyRule, error) {
 	r := &SNPRule{products: m.products}
@@ -378,13 +414,14 @@ func bitsOf(m map[string]string) ([]int, error) {
 
 // Check applies the entry to the fields of the report the Verifier annotated.
 func (s *SNPRule) Check(res *attestationResults) ([]string, error) {
-	if res.SNP == nil {
-		if res.SNPErr != nil {
-			return nil, fmt.Errorf("%w: no SEV-SNP claims in the Attestation Results: %w", ErrPlatform, res.SNPErr)
+	c, ok := res.Claims.(*snpClaims)
+	if !ok {
+		if res.ClaimsErr != nil {
+			return nil, fmt.Errorf("%w: no SEV-SNP claims in the Attestation Results: %w", ErrPlatform, res.ClaimsErr)
 		}
 		return nil, fmt.Errorf("%w: no SEV-SNP claims in the Attestation Results", ErrPlatform)
 	}
-	return s.check(res.SNP)
+	return s.check(c)
 }
 
 func (s *SNPRule) check(c *snpClaims) (waived []string, err error) {
@@ -485,11 +522,35 @@ func (s *SNPRule) check(c *snpClaims) (waived []string, err error) {
 	return waived, nil
 }
 
-// tdxModule is the module for TDX. The claims of the family are the TD
-// ATTRIBUTES the Verifier annotated.
+// tdxModule is the module for TDX. The claims of the family are the fields of
+// the quote the Verifier annotated: the rule reads the TD ATTRIBUTES, and MRTD
+// is the launch measurement.
 type tdxModule struct{}
 
+// tdxClaims are the annotations of the TDX Verifier, each a field of the quote
+// by its name.
+type tdxClaims map[string]string
+
+// launchMeasurement is MRTD, when the Verifier annotated its 48 octets.
+func (c tdxClaims) launchMeasurement() []byte {
+	m, err := hex.DecodeString(c["mrtd"])
+	if err != nil || len(m) != 48 {
+		return nil
+	}
+	return m
+}
+
 func (tdxModule) Family() string { return familyTDX }
+
+func (tdxModule) EARSubmodule() string { return "TDX" }
+
+// ReadEAR reads the annotations. Annotations it cannot read are claims with
+// no field: the rule refuses them for the TD ATTRIBUTES they lack.
+func (tdxModule) ReadEAR(annotated json.RawMessage) (familyClaims, error) {
+	var c tdxClaims
+	_ = json.Unmarshal(annotated, &c)
+	return c, nil
+}
 
 func (tdxModule) ParseRule(raw json.RawMessage) (familyRule, error) {
 	var r TDXRule
@@ -523,7 +584,8 @@ func parseMask(s string) (uint64, error) {
 
 // Check applies the entry to the TD ATTRIBUTES.
 func (t *TDXRule) Check(res *attestationResults) ([]string, error) {
-	return nil, t.check(res.TDX)
+	c, _ := res.Claims.(tdxClaims)
+	return nil, t.check(c)
 }
 
 func (t *TDXRule) check(ann map[string]string) error {

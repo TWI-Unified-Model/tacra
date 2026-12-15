@@ -80,7 +80,7 @@ func newReleaseTest(t *testing.T) *releaseTest {
 	})
 	window := resultsWindow{maxAge: 2 * time.Minute, skew: 5 * time.Second, now: func() time.Time { return now }}
 	verifiers := map[string]verifierClient{"psa": &veraisonVerifier{name: "psa", mediaTypes: []string{psaTokenMediaType}, url: f.server.URL,
-		client: f.server.Client(), key: &key.PublicKey, submods: []string{"PSA_IOT"}, window: window}}
+		client: f.server.Client(), key: &key.PublicKey, submods: []string{"PSA_IOT"}, modules: testEARModules(), window: window}}
 	enroll := &Policy{Name: storeTarget, Mode: constants.CredentialAcquisitionModeEnroll, CredentialTypes: []constants.CredentialType{constants.CredentialTypeX509},
 		FreshnessKind: constants.FreshnessKindPresentNonce, ExpiresIn: 5 * time.Minute, Verifiers: []string{"psa"}, AcceptableCSKAlgorithms: []string{"ecdsa-p256-sha256"},
 		Measurements: [][]byte{psaMeasurement}}

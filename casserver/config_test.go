@@ -1,10 +1,12 @@
 package casserver
 
 import (
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/TWI-Unified-Model/tacra/constants"
+	"github.com/sirupsen/logrus/hooks/test"
 	"github.com/stretchr/testify/require"
 )
 
@@ -138,4 +140,18 @@ func TestConfigValidate(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, constants.RATSModelPassport, policies["https://api.example"].RATSModel)
 	})
+}
+
+// TestValidateReadsNoFile: Validate checks the configuration without reading
+// the files it names, so that a configuration can be checked where those files
+// are not. New reads them.
+func TestValidateReadsNoFile(t *testing.T) {
+	c := validConfig()
+	c.SEVSNPProductsPath = filepath.Join(t.TempDir(), "absent.json")
+	_, err := c.Validate()
+	require.NoError(t, err)
+
+	log, _ := test.NewNullLogger()
+	_, err = New(c, log)
+	require.ErrorContains(t, err, "sevsnp_products_path: open ")
 }

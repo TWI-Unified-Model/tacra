@@ -298,6 +298,15 @@ func TestEnroll(t *testing.T) {
 		_, err := x.a.Enroll(ctx, enrollment(handle))
 		requireStatus(t, err, codes.PermissionDenied, "the guest policy has DEBUG set")
 	})
+	t.Run("a guest policy with MIGRATE_MA", func(t *testing.T) {
+		h := gcpMilan()
+		h.policy |= 1 << 18
+		x.setVerifierHost(t, h)
+		defer x.restoreVerifier(t)
+		handle := initiate(t, "x509", "")
+		_, err := x.a.Enroll(ctx, enrollment(handle))
+		requireStatus(t, err, codes.PermissionDenied, "the guest policy has MIGRATE_MA set")
+	})
 	t.Run("results that are not affirming", func(t *testing.T) {
 		// contraindicated is the lowest of the EAR trust tiers (affirming,
 		// warning, contraindicated, none): the Verifier appraised the Evidence

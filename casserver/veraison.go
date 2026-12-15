@@ -6,7 +6,6 @@ import (
 	"crypto/ecdsa"
 	"crypto/tls"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -25,7 +24,9 @@ import (
 // session of its challenge-response API with the binding value as the nonce
 // and posts the Evidence to it. The Attestation Results are an EAR (RFC 9711
 // EAT in a JWT signed ES256) under a key provisioned here, never fetched, with
-// the claims of one platform family under an EAR submodule.
+// the claims of one platform family under an EAR submodule. Which family an
+// EAR submodule reports, and how its claims read, is what the platform module
+// of the family knows (earModule).
 type veraisonKind struct{}
 
 // earProfile is how an EAR names its own format, in eat_profile. Attestation
@@ -34,16 +35,12 @@ type veraisonKind struct{}
 // github.com/veraison/ear exports as EatProfile.
 const earProfile = "tag:github.com,2023:veraison/ear"
 
-// veraisonFamilies is the platform family of each EAR submodule a Verifier of
-// this kind annotates.
-var veraisonFamilies = map[string]string{"SEVSNP": familySEVSNP, "TDX": familyTDX, "PSA_IOT": familyPSA}
-
 func (veraisonKind) Name() string { return "veraison" }
 
 // Validate checks the configuration of a Veraison Verifier: its URL, the key
 // its Attestation Results are verified with, and the EAR submodules it speaks
 // for, each of a platform family this Server knows.
-func (veraisonKind) Validate(c *VerifierConfig) error {
+func (veraisonKind) Validate(c *VerifierConfig, modules []platformModule) error {
 	switch {
 	case c.URL == "":
 		return errors.New("url is required")
@@ -52,16 +49,17 @@ func (veraisonKind) Validate(c *VerifierConfig) error {
 	case len(c.Submods) == 0:
 		return errors.New("submods is required")
 	}
+	known := earModules(modules)
 	for _, s := range c.Submods {
-		if _, ok := veraisonFamilies[s]; !ok {
+		if _, ok := known[s]; !ok {
 			return fmt.Errorf("submods: %q is not an EAR submodule of a platform family this Server knows (%s)",
-				s, strings.Join(slices.Sorted(maps.Keys(veraisonFamilies)), ", "))
+				s, strings.Join(slices.Sorted(maps.Keys(known)), ", "))
 		}
 	}
 	return nil
 }
 
-func (veraisonKind) New(name string, c *VerifierConfig, tc *tls.Config, window resultsWindow) (verifierClient, error) {
+func (veraisonKind) New(name string, c *VerifierConfig, tc *tls.Config, window resultsWindow, modules []platformModule) (verifierClient, error) {
 	key, err := loadEARKey(c.EARKeyPath)
 	if err != nil {
 		return nil, fmt.Errorf("ear_key_path: %w", err)
@@ -74,6 +72,7 @@ func (veraisonKind) New(name string, c *VerifierConfig, tc *tls.Config, window r
 		client:     &http.Client{Timeout: 60 * time.Second, Transport: &http.Transport{TLSClientConfig: tc}},
 		key:        key,
 		submods:    c.Submods,
+		modules:    earModules(modules),
 		window:     window,
 	}, nil
 }
@@ -87,8 +86,9 @@ type veraisonVerifier struct {
 	mediaTypes []string // the media types of the Evidence it appraises outside a TSM report
 	url        string
 	client     *http.Client
-	key        *ecdsa.PublicKey // the public key that verifies the signature of its Attestation Results
-	submods    []string         // the EAR submodules it speaks for
+	key        *ecdsa.PublicKey     // the public key that verifies the signature of its Attestation Results
+	submods    []string             // the EAR submodules it speaks for
+	modules    map[string]earModule // by EAR submodule, the platform module that reads the claims of the family
 	window     resultsWindow
 }
 
@@ -150,7 +150,8 @@ func (v *veraisonVerifier) Appraise(ctx context.Context, evidence []byte, mediaT
 // Verify checks the EAR: signed by the key provisioned for this Verifier,
 // naming the EAR profile, issued within the accepted window, carrying the
 // expected nonce as eat_nonce, and affirming for a submodule this Verifier
-// speaks for. It reads the claims of the platform family of that submodule.
+// speaks for. The claims of the platform family of that submodule are read by
+// the platform module of the family.
 func (v *veraisonVerifier) Verify(jws string, expectedNonce []byte) (*attestationResults, error) {
 	sig, err := jose.ParseSigned(jws, []jose.SignatureAlgorithm{jose.ES256})
 	if err != nil {
@@ -192,25 +193,14 @@ func (v *veraisonVerifier) Verify(jws string, expectedNonce []byte) (*attestatio
 		if sub.Status != "affirming" {
 			return nil, fmt.Errorf("%w: %s is %q", ErrEARNotAffirming, name, sub.Status)
 		}
-		res := &attestationResults{Verifier: v.name, Family: veraisonFamilies[name], IssuedAt: iat, Raw: jws}
-		switch res.Family {
-		case familySEVSNP:
-			res.SNP, res.SNPErr = parseSNPClaims(sub.Evidence)
-			if res.SNP != nil {
-				res.Measurement = res.SNP.measurement
-			}
-		case familyTDX:
-			_ = json.Unmarshal(sub.Evidence, &res.TDX)
-			if m, err := hex.DecodeString(res.TDX["mrtd"]); err == nil && len(m) == 48 {
-				res.Measurement = m
-			}
-		case familyPSA:
-			res.PSA, res.PSAErr = parsePSAClaims(sub.Evidence)
-			if res.PSA != nil {
-				res.Measurement = res.PSA.measurement
-			}
-		default:
+		module, ok := v.modules[name]
+		if !ok {
 			return nil, fmt.Errorf("%w: the EAR submodule %q has no platform family", ErrEARMalformed, name)
+		}
+		res := &attestationResults{Verifier: v.name, Family: module.Family(), IssuedAt: iat, Raw: jws}
+		res.Claims, res.ClaimsErr = module.ReadEAR(sub.Evidence)
+		if res.Claims != nil {
+			res.Measurement = res.Claims.launchMeasurement()
 		}
 		return res, nil
 	}

@@ -19,6 +19,9 @@ type psaClaims struct {
 	measurement      []byte
 }
 
+// launchMeasurement is the measurement of the one software component.
+func (c *psaClaims) launchMeasurement() []byte { return c.measurement }
+
 // ErrPSAClaims is returned when the Attestation Results of a PSA platform do
 // not carry the claims the Server reads.
 var ErrPSAClaims = errors.New("the Attestation Results carry no readable claims of the PSA attestation token")
@@ -67,6 +70,17 @@ type PSARule struct {
 
 func (psaModule) Family() string { return familyPSA }
 
+func (psaModule) EARSubmodule() string { return "PSA_IOT" }
+
+// ReadEAR reads the claims of the PSA attestation token the Verifier annotated.
+func (psaModule) ReadEAR(annotated json.RawMessage) (familyClaims, error) {
+	c, err := parsePSAClaims(annotated)
+	if err != nil {
+		return nil, err
+	}
+	return c, nil
+}
+
 // ParseRule parses and validates the entry of PSA.
 func (psaModule) ParseRule(raw json.RawMessage) (familyRule, error) {
 	rule := &PSARule{}
@@ -89,11 +103,12 @@ func (psaModule) ParseRule(raw json.RawMessage) (familyRule, error) {
 // Check admits the Attestation Results of a platform whose Implementation ID
 // the rule lists.
 func (r *PSARule) Check(res *attestationResults) ([]string, error) {
-	if res.PSA == nil {
-		return nil, fmt.Errorf("%w: %w", ErrPlatform, cmpOr(res.PSAErr, ErrPSAClaims))
+	c, ok := res.Claims.(*psaClaims)
+	if !ok {
+		return nil, fmt.Errorf("%w: %w", ErrPlatform, cmpOr(res.ClaimsErr, ErrPSAClaims))
 	}
-	if !slices.ContainsFunc(r.admitted, func(id []byte) bool { return slices.Equal(id, res.PSA.implementationID) }) {
-		return nil, fmt.Errorf("%w: the Implementation ID %x is not one the rule lists", ErrPlatform, res.PSA.implementationID)
+	if !slices.ContainsFunc(r.admitted, func(id []byte) bool { return slices.Equal(id, c.implementationID) }) {
+		return nil, fmt.Errorf("%w: the Implementation ID %x is not one the rule lists", ErrPlatform, c.implementationID)
 	}
 	return nil, nil
 }
