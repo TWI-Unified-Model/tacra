@@ -481,9 +481,15 @@ func parseCSR(der []byte, acceptable []string) (*x509.CertificateRequest, error)
 	if err := csr.CheckSignature(); err != nil {
 		return nil, status.Errorf(codes.InvalidArgument, "invalid CSR signature: %v", err)
 	}
+	pub, isECDSA := csr.PublicKey.(*ecdsa.PublicKey)
 	for _, alg := range acceptable {
-		if alg == "ecdsa-p256-sha256" {
-			if pub, ok := csr.PublicKey.(*ecdsa.PublicKey); ok && pub.Curve == elliptic.P256() && csr.SignatureAlgorithm == x509.ECDSAWithSHA256 {
+		switch alg {
+		case cskECDSAP256:
+			if isECDSA && pub.Curve == elliptic.P256() && csr.SignatureAlgorithm == x509.ECDSAWithSHA256 {
+				return csr, nil
+			}
+		case cskECDSAP384:
+			if isECDSA && pub.Curve == elliptic.P384() && csr.SignatureAlgorithm == x509.ECDSAWithSHA384 {
 				return csr, nil
 			}
 		}

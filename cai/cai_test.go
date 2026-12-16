@@ -3,6 +3,8 @@ package cai
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
@@ -21,6 +23,9 @@ import (
 )
 
 const testTarget = "https://server.example"
+
+// testCertificate is the credential that fakeCAAPI issues.
+const testCertificate = "a certificate"
 
 var (
 	testHandle      = bytes.Repeat([]byte{0x0c}, 32)
@@ -263,7 +268,7 @@ func TestAcquireCredentialEnroll(t *testing.T) {
 				if !bytes.Equal(boundNonce(t, p, in.GetEvidence()), expected[:]) {
 					t.Fatal("the Evidence does not bind the Handle, the Target and the CSR of the request")
 				}
-				return &caapiv1.EnrollCredentialResponse{PlaintextCredential: []byte("a certificate")}, nil
+				return &caapiv1.EnrollCredentialResponse{PlaintextCredential: []byte(testCertificate)}, nil
 			}
 			var c *Client
 			c, p = newTestCAI(t, fake)
@@ -272,7 +277,7 @@ func TestAcquireCredentialEnroll(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if cred.Type != CredentialTypeX509 || string(cred.Document) != "a certificate" || cred.PrivateKey == nil {
+			if cred.Type != CredentialTypeX509 || string(cred.Document) != testCertificate || cred.PrivateKey == nil {
 				t.Fatalf("credential %+v", cred)
 			}
 			// The CSR carries the key of the credential and names nothing but the Credential Hint.
@@ -291,6 +296,36 @@ func TestAcquireCredentialEnroll(t *testing.T) {
 				t.Fatalf("the CSR names %q and %d alternative names", requested.Subject.CommonName, len(requested.DNSNames)+len(requested.URIs))
 			}
 		})
+	}
+}
+
+// TestAcquireCredentialEnrollP384 checks that a CSK algorithm of ECDSA P-384
+// reaches the plug-in, and that the CSR carries a P-384 key, signed over
+// SHA-384.
+func TestAcquireCredentialEnrollP384(t *testing.T) {
+	var requested *x509.CertificateRequest
+	fake := &fakeCAAPI{init: initiation(ModeEnroll, SigningAlgorithmECDSAP384, EncryptionAlgorithmUnspecified)}
+	fake.enroll = func(_ context.Context, in *caapiv1.EnrollCredentialRequest) (*caapiv1.EnrollCredentialResponse, error) {
+		csr, err := x509.ParseCertificateRequest(in.GetCsr())
+		if err != nil {
+			t.Fatal(err)
+		}
+		requested = csr
+		if in.GetSigningAlgorithm() != SigningAlgorithmECDSAP384 {
+			t.Fatalf("CSK algorithm %v, expected %v", in.GetSigningAlgorithm(), SigningAlgorithmECDSAP384)
+		}
+		return &caapiv1.EnrollCredentialResponse{PlaintextCredential: []byte(testCertificate)}, nil
+	}
+	c, _ := newTestCAI(t, fake)
+	if _, err := c.AcquireCredential(context.Background(), testTarget, CredentialTypeX509, ""); err != nil {
+		t.Fatal(err)
+	}
+	key, ok := requested.PublicKey.(*ecdsa.PublicKey)
+	if !ok || key.Curve != elliptic.P384() {
+		t.Fatalf("CSR key %T, expected ECDSA P-384", requested.PublicKey)
+	}
+	if requested.SignatureAlgorithm != x509.ECDSAWithSHA384 {
+		t.Fatalf("CSR signature %v, expected %v", requested.SignatureAlgorithm, x509.ECDSAWithSHA384)
 	}
 }
 

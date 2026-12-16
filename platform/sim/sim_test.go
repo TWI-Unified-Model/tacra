@@ -336,8 +336,18 @@ func TestGenerateKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if key, ok := csk.Public().(*ecdsa.PublicKey); !ok || key.Curve != elliptic.P256() {
+		t.Fatalf("CSK %T, expected an ECDSA P-256 public key", csk.Public())
+	}
 	if _, err := csk.Signer(); err != nil {
 		t.Fatal(err)
+	}
+	csk, err = p.GenerateCSK(platform.SigningAlgorithmECDSAP384)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if key, ok := csk.Public().(*ecdsa.PublicKey); !ok || key.Curve != elliptic.P384() {
+		t.Fatalf("CSK %T, expected an ECDSA P-384 public key", csk.Public())
 	}
 	if _, err := p.GenerateCSK(platform.SigningAlgorithm(99)); !errors.Is(err, platform.ErrUnsupportedSigningAlgorithm) {
 		t.Fatalf("got %v, expected platform.ErrUnsupportedSigningAlgorithm", err)

@@ -14,8 +14,18 @@ import (
 // The Credential Types Enrollment mints.
 var enrollableCredentialTypes = []constants.CredentialType{constants.CredentialTypeX509, constants.CredentialTypeWIC}
 
-// The CSK algorithms this Server accepts, by the names acceptable_csk carries.
-var supportedCSKAlgorithms = []string{"ecdsa-p256-sha256"}
+// The names of the CSK algorithms, as acceptable_csk carries them.
+const (
+	cskECDSAP256 = "ecdsa-p256-sha256"
+	cskECDSAP384 = "ecdsa-p384-sha384"
+)
+
+// The CSK algorithms this Server accepts, and the ones a Target accepts when
+// its configuration does not name any.
+var (
+	supportedCSKAlgorithms = []string{cskECDSAP256, cskECDSAP384}
+	defaultCSKAlgorithms   = []string{cskECDSAP256}
+)
 
 // Config is the credential_acquisition block in the configuration of the
 // host.
@@ -103,7 +113,8 @@ type TargetConfig struct {
 	RATSModel constants.RATSModel `hcl:"rats_model" json:"rats_model,omitempty"`
 
 	// AcceptableCSKAlgorithms lists the CSK algorithms the Credential Authority
-	// accepts for enrollment (default ecdsa-p256-sha256).
+	// accepts for Enrollment: ecdsa-p256-sha256 (the default) or
+	// ecdsa-p384-sha384.
 	AcceptableCSKAlgorithms []string `hcl:"acceptable_csk" json:"acceptable_csk,omitempty"`
 
 	// Measurements lists, in hex, the launch measurements of the software that
@@ -345,7 +356,7 @@ func (t *TargetConfig) policy(name string, c *Config) (*Policy, error) {
 			return fail("freshness_kind %q is not supported; this Server issues present-nonce Handles", p.FreshnessKind)
 		}
 		if len(p.AcceptableCSKAlgorithms) == 0 {
-			p.AcceptableCSKAlgorithms = slices.Clone(supportedCSKAlgorithms)
+			p.AcceptableCSKAlgorithms = slices.Clone(defaultCSKAlgorithms)
 		}
 		for _, alg := range p.AcceptableCSKAlgorithms {
 			if !slices.Contains(supportedCSKAlgorithms, alg) {

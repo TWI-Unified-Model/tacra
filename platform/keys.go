@@ -18,6 +18,15 @@ func NewP256KeyPair() (*KeyPair, error) {
 	return &KeyPair{Private: priv}, nil
 }
 
+// NewP384KeyPair generates an ECDSA P-384 key pair: a CSK.
+func NewP384KeyPair() (*KeyPair, error) {
+	priv, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	if err != nil {
+		return nil, fmt.Errorf("platform: generate P-384 key: %w", err)
+	}
+	return &KeyPair{Private: priv}, nil
+}
+
 // NewRSA2048KeyPair generates an RSA-2048 key pair: a CSK, or a CEK.
 func NewRSA2048KeyPair() (*KeyPair, error) {
 	priv, err := rsa.GenerateKey(rand.Reader, 2048)

@@ -2,7 +2,9 @@ package casserver
 
 import (
 	"context"
+	"crypto"
 	"crypto/ecdsa"
+	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/rsa"
 	"crypto/x509"
@@ -27,6 +29,13 @@ const (
 	testClientID       = "client-1"
 	testProfile        = "application/vnd.veraison.tsm-report+cbor"
 )
+
+// cskRefusal is the status message of a CSR that no acceptable CSK algorithm
+// matches.
+const cskRefusal = "the CSR key or signature is not one of the acceptable CSK algorithms"
+
+// rsaKeySize is the size of the RSA keys of the CSRs of another key algorithm.
+const rsaKeySize = 2048
 
 type acquirerTest struct {
 	a           *Acquirer
@@ -248,7 +257,7 @@ func TestEnroll(t *testing.T) {
 		requireStatus(t, err, codes.InvalidArgument, `Evidence format "application/octet-stream" is not accepted`)
 	})
 	t.Run("a CSR of another key algorithm", func(t *testing.T) {
-		rsaKey, err := rsa.GenerateKey(rand.Reader, 2048)
+		rsaKey, err := rsa.GenerateKey(rand.Reader, rsaKeySize)
 		require.NoError(t, err)
 		rsaCSR, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: "w"}}, rsaKey)
 		require.NoError(t, err)
@@ -256,7 +265,7 @@ func TestEnroll(t *testing.T) {
 		e := enrollment(handle)
 		e.CSR = rsaCSR
 		_, err = x.a.Enroll(ctx, e)
-		requireStatus(t, err, codes.InvalidArgument, "the CSR key or signature is not one of the acceptable CSK algorithms")
+		requireStatus(t, err, codes.InvalidArgument, cskRefusal)
 	})
 	t.Run("a malformed CSR", func(t *testing.T) {
 		handle := initiate(t, "x509", "")
@@ -526,4 +535,54 @@ func TestPolicyOutsideTheModesAndTheRATSModels(t *testing.T) {
 		})
 		requireStatus(t, err, codes.Internal, `the policy for Target "`+testVaultTarget+`" names the RATS model "oracle"; the allowed models are passport and background-check`)
 	})
+}
+
+// TestParseCSRAlgorithms checks that a CSR is accepted only for an acceptable
+// CSK algorithm whose curve and signature hash it matches.
+func TestParseCSRAlgorithms(t *testing.T) {
+	newCSR := func(key crypto.Signer, signature x509.SignatureAlgorithm) []byte {
+		der, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{SignatureAlgorithm: signature}, key)
+		require.NoError(t, err)
+		return der
+	}
+	newECDSACSR := func(curve elliptic.Curve, signature x509.SignatureAlgorithm) []byte {
+		key, err := ecdsa.GenerateKey(curve, rand.Reader)
+		require.NoError(t, err)
+		return newCSR(key, signature)
+	}
+	p256 := newECDSACSR(elliptic.P256(), x509.ECDSAWithSHA256)
+	p384 := newECDSACSR(elliptic.P384(), x509.ECDSAWithSHA384)
+	p256OverSHA384 := newECDSACSR(elliptic.P256(), x509.ECDSAWithSHA384)
+	p384OverSHA256 := newECDSACSR(elliptic.P384(), x509.ECDSAWithSHA256)
+	rsaKey, err := rsa.GenerateKey(rand.Reader, rsaKeySize)
+	require.NoError(t, err)
+	rsaCSR := newCSR(rsaKey, x509.SHA256WithRSA)
+	onlyP256 := []string{cskECDSAP256}
+	onlyP384 := []string{cskECDSAP384}
+	both := []string{cskECDSAP256, cskECDSAP384}
+	for _, tt := range []struct {
+		name       string
+		csr        []byte
+		acceptable []string
+		accepted   bool
+	}{
+		{name: "P-256 when P-256 is acceptable", csr: p256, acceptable: onlyP256, accepted: true},
+		{name: "P-384 when P-384 is acceptable", csr: p384, acceptable: onlyP384, accepted: true},
+		{name: "P-256 when both are acceptable", csr: p256, acceptable: both, accepted: true},
+		{name: "P-384 when both are acceptable", csr: p384, acceptable: both, accepted: true},
+		{name: "P-384 when only P-256 is acceptable", csr: p384, acceptable: onlyP256},
+		{name: "P-256 when only P-384 is acceptable", csr: p256, acceptable: onlyP384},
+		{name: "P-256 signed over SHA-384", csr: p256OverSHA384, acceptable: onlyP256},
+		{name: "P-384 signed over SHA-256", csr: p384OverSHA256, acceptable: onlyP384},
+		{name: "RSA when both are acceptable", csr: rsaCSR, acceptable: both},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := parseCSR(tt.csr, tt.acceptable)
+			if tt.accepted {
+				require.NoError(t, err)
+				return
+			}
+			requireStatus(t, err, codes.InvalidArgument, cskRefusal)
+		})
+	}
 }
