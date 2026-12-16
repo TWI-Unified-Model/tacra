@@ -76,8 +76,9 @@ func (c *snpClaims) launchMeasurement() []byte {
 	return c.measurement
 }
 
-// refusedWithoutRule refuses, when no platform rule is configured, what the
-// guest policy alone shows: a guest open to debugging or to migration.
+// refusedWithoutRule refuses, when a platform rule is not configured, a guest
+// whose guest policy allows debugging and a guest whose guest policy allows a
+// migration agent.
 func (c *snpClaims) refusedWithoutRule() error {
 	if c.policy>>19&1 == 1 {
 		return errors.New("the guest policy has DEBUG set")

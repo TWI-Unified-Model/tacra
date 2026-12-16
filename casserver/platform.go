@@ -552,8 +552,9 @@ func (tdxModule) EARSubmodule() string {
 	return "TDX"
 }
 
-// ReadEAR reads the annotations. Annotations it cannot read are claims with
-// no field: the rule refuses them for the TD ATTRIBUTES they lack.
+// ReadEAR reads the annotations. It does not return an error for annotations
+// that it cannot read: the rule refuses claims whose TD ATTRIBUTES are absent
+// or are not hex.
 func (tdxModule) ReadEAR(annotated json.RawMessage) (familyClaims, error) {
 	var c tdxClaims
 	_ = json.Unmarshal(annotated, &c)

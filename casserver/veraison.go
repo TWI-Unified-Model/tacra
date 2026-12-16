@@ -24,9 +24,9 @@ import (
 // session of its challenge-response API with the binding value as the nonce
 // and posts the Evidence to it. The Attestation Results are an EAR (RFC 9711
 // EAT in a JWT signed ES256) under a key provisioned here, never fetched, with
-// the claims of one platform family under an EAR submodule. Which family an
-// EAR submodule reports, and how its claims read, is what the platform module
-// of the family knows (earModule).
+// the claims of one platform family under an EAR submodule. The platform
+// module of the family (earModule) names that EAR submodule and reads the
+// claims.
 type veraisonKind struct{}
 
 // earProfile is how an EAR names its own format, in eat_profile. Attestation

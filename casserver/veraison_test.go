@@ -236,7 +236,7 @@ func TestVeraisonVerify(t *testing.T) {
 		require.Equal(t, mrtd, res.Measurement)
 		require.Equal(t, tdxClaims{"mrtd": hex.EncodeToString(mrtd), "td_attributes": "0000000010000000"}, res.Claims)
 	})
-	t.Run("a submodule that no platform module reads is refused", func(t *testing.T) {
+	t.Run("a submodule that is not read by any platform module is refused", func(t *testing.T) {
 		cca := &veraisonVerifier{name: "cca", key: &otherKey.PublicKey, submods: []string{"CCA"}, modules: testEARModules(), window: window}
 		_, err := cca.Verify(signEAR(t, otherKey, nonce, now, "CCA", "affirming", map[string]string{}), nonce)
 		require.ErrorIs(t, err, ErrEARMalformed)

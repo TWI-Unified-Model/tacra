@@ -3,10 +3,10 @@ package casserver
 import "time"
 
 // attestationResults is what the Server keeps from verified Attestation
-// Results, whatever the kind of the Verifier and whatever the platform family:
-// which Verifier issued them, the platform family they describe, when they
-// were issued, the launch measurement, the claims of the family, and the
-// Attestation Results as received, for the record.
+// Results, including the Verifier that issued them, the platform family they
+// describe, when they were issued, the launch measurement, the claims of the
+// family, and the Attestation Results as received, for the record. The type
+// is the same for every kind of Verifier and for every platform family.
 type attestationResults struct {
 	Verifier    string
 	Family      string
@@ -22,19 +22,20 @@ type attestationResults struct {
 
 // familyClaims are the claims of one platform family in verified Attestation
 // Results. The module for the family defines their type, reads them and
-// applies its rule to them; the rest of the Server asks them for the launch
-// measurement alone.
+// applies its rule to them; the rest of the Server asks them only for the
+// launch measurement.
 type familyClaims interface {
 	// launchMeasurement is the launch measurement the claims report, or nil
-	// when they report none.
+	// when they do not report one.
 	launchMeasurement() []byte
 }
 
-// claimsWithoutRule are the claims of a family that has refusals of its own,
-// which hold even when the Server is configured with no platform rule.
+// claimsWithoutRule are the claims of a family that refuses some guests
+// whether a platform rule is configured or not: an SEV-SNP guest whose policy
+// allows debugging, for example.
 type claimsWithoutRule interface {
 	familyClaims
-	// refusedWithoutRule returns the reason the claims are refused when no
-	// platform rule is configured, or nil.
+	// refusedWithoutRule returns the reason for which the claims are refused
+	// when a platform rule is not configured, or nil.
 	refusedWithoutRule() error
 }

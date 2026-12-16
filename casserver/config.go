@@ -254,13 +254,14 @@ type Policy struct {
 }
 
 // Validate returns the parsed policies of a correct configuration, and the
-// first error it encounters otherwise. It reads no file that the configuration
-// names: New reads them.
+// first error it encounters otherwise. It does not read any file that the
+// configuration names: New and the Acquirer that New builds read them.
 func (c *Config) Validate() (map[string]*Policy, error) {
 	// A kind of Verifier checks its configuration against the platform
 	// modules. They are built here with the product data this module ships,
-	// which reads no file: the file that sevsnp_products_path names changes
-	// what a module reads, not what a kind checks.
+	// without reading a file: the file that sevsnp_products_path names
+	// replaces the product data, and the check of a kind does not depend on
+	// the product data.
 	modules, err := platformModules(&Config{})
 	if err != nil {
 		return nil, fmt.Errorf("credential_acquisition: %w", err)
@@ -268,8 +269,11 @@ func (c *Config) Validate() (map[string]*Policy, error) {
 	return c.validate(modules)
 }
 
-// validate is Validate with the platform modules of the Server, which the
-// kind of a Verifier checks its configuration against.
+// validate checks the configuration. Its caller builds the platform modules,
+// because the kind of a Verifier checks its configuration against them.
+// Validate is a wrapper around validate that builds the modules without
+// reading a file. New calls validate with the modules that it built from the
+// configuration, reading the file of product data when one is named.
 func (c *Config) validate(modules []platformModule) (map[string]*Policy, error) {
 	if len(c.Target) == 0 {
 		return nil, errors.New("credential_acquisition: at least one Target is required")

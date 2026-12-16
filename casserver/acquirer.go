@@ -526,7 +526,9 @@ func (a *Acquirer) appraise(ctx context.Context, p *Policy, evidence []byte, pro
 			a.log.WithField("verifier", name).WithField("waiver", w).Warn("Attestation Results admitted under a waiver of the platform rule")
 		}
 	} else if c, ok := res.Claims.(claimsWithoutRule); ok {
-		// Without a platform rule, the refusals the family has of its own.
+		// A platform rule is not configured. Some families refuse a guest even
+		// then: SEV-SNP refuses a guest whose policy allows debugging, for
+		// example. The claims of such a family say whether they are refused.
 		if err := c.refusedWithoutRule(); err != nil {
 			return nil, status.Errorf(codes.PermissionDenied, "remote attestation failed: %v", err)
 		}

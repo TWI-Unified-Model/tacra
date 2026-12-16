@@ -59,8 +59,8 @@ func testEARModules() map[string]earModule {
 	return earModules(modules)
 }
 
-// directModule is the platform module of a family that no Verifier of the
-// Veraison kind appraises: it reads no EAR.
+// directModule is the platform module of a family that a Verifier of the
+// Veraison kind does not appraise: it does not read an EAR.
 type directModule struct{}
 
 func (directModule) Family() string {

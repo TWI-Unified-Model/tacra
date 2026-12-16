@@ -142,10 +142,11 @@ func TestConfigValidate(t *testing.T) {
 	})
 }
 
-// TestValidateReadsNoFile: Validate checks the configuration without reading
-// the files it names, so that a configuration can be checked where those files
-// are not. New reads them.
-func TestValidateReadsNoFile(t *testing.T) {
+// TestValidateDoesNotReadFiles: Validate checks the configuration without
+// reading the files it names, so that a configuration can be checked on a
+// computer that does not hold those files. New reads the file of product
+// data, and refuses the configuration when the file is absent.
+func TestValidateDoesNotReadFiles(t *testing.T) {
 	c := validConfig()
 	c.SEVSNPProductsPath = filepath.Join(t.TempDir(), "absent.json")
 	_, err := c.Validate()

@@ -24,9 +24,9 @@ var (
 // Server sends it Evidence and obtains its Attestation Results, and how it
 // verifies and reads them. The configuration names the kind of each Verifier;
 // the kinds are listed in verifierKinds, and another kind is a new type there.
-// A kind names no platform family: the claims of a family in the Attestation
-// Results are read by the platform module of the family. The rest of the
-// Server sees a verifierClient.
+// A kind does not name a platform family: the claims of a family in the
+// Attestation Results are read by the platform module of the family. The rest
+// of the Server sees a verifierClient.
 type verifierKind interface {
 	// Name is the kind as the configuration spells it.
 	Name() string
