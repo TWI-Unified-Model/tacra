@@ -45,6 +45,7 @@ const (
 	SigningAlgorithmUnspecified SigningAlgorithm = caapiv1.SigningAlgorithm_SIGNING_ALGORITHM_UNSPECIFIED
 	SigningAlgorithmECDSAP256   SigningAlgorithm = caapiv1.SigningAlgorithm_SIGNING_ALGORITHM_ECDSA_P256
 	SigningAlgorithmRSA2048     SigningAlgorithm = caapiv1.SigningAlgorithm_SIGNING_ALGORITHM_RSA_2048
+	SigningAlgorithmECDSAP384   SigningAlgorithm = caapiv1.SigningAlgorithm_SIGNING_ALGORITHM_ECDSA_P384
 
 	EncryptionAlgorithmUnspecified  EncryptionAlgorithm = caapiv1.EncryptionAlgorithm_ENCRYPTION_ALGORITHM_UNSPECIFIED
 	EncryptionAlgorithmECDHP256     EncryptionAlgorithm = caapiv1.EncryptionAlgorithm_ENCRYPTION_ALGORITHM_ECDH_P256

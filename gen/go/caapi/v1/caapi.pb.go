@@ -146,6 +146,8 @@ const (
 	SigningAlgorithm_SIGNING_ALGORITHM_UNSPECIFIED SigningAlgorithm = 0
 	SigningAlgorithm_SIGNING_ALGORITHM_ECDSA_P256  SigningAlgorithm = 1
 	SigningAlgorithm_SIGNING_ALGORITHM_RSA_2048    SigningAlgorithm = 2
+	// ECDSA P-384; the CSR is signed over SHA-384.
+	SigningAlgorithm_SIGNING_ALGORITHM_ECDSA_P384 SigningAlgorithm = 3
 )
 
 // Enum value maps for SigningAlgorithm.
@@ -154,11 +156,13 @@ var (
 		0: "SIGNING_ALGORITHM_UNSPECIFIED",
 		1: "SIGNING_ALGORITHM_ECDSA_P256",
 		2: "SIGNING_ALGORITHM_RSA_2048",
+		3: "SIGNING_ALGORITHM_ECDSA_P384",
 	}
 	SigningAlgorithm_value = map[string]int32{
 		"SIGNING_ALGORITHM_UNSPECIFIED": 0,
 		"SIGNING_ALGORITHM_ECDSA_P256":  1,
 		"SIGNING_ALGORITHM_RSA_2048":    2,
+		"SIGNING_ALGORITHM_ECDSA_P384":  3,
 	}
 )
 
@@ -843,11 +847,12 @@ const file_caapi_v1_caapi_proto_rawDesc = "" +
 	"\x1fFRESHNESS_KIND_ABSENT_TIMESTAMP\x10\x02\x12\x1f\n" +
 	"\x1bFRESHNESS_KIND_ABSENT_EPOCH\x10\x03\x12 \n" +
 	"\x1cFRESHNESS_KIND_PRESENT_NONCE\x10\x04\x12 \n" +
-	"\x1cFRESHNESS_KIND_PRESENT_EPOCH\x10\x05*w\n" +
+	"\x1cFRESHNESS_KIND_PRESENT_EPOCH\x10\x05*\x99\x01\n" +
 	"\x10SigningAlgorithm\x12!\n" +
 	"\x1dSIGNING_ALGORITHM_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cSIGNING_ALGORITHM_ECDSA_P256\x10\x01\x12\x1e\n" +
-	"\x1aSIGNING_ALGORITHM_RSA_2048\x10\x02*\xaa\x01\n" +
+	"\x1aSIGNING_ALGORITHM_RSA_2048\x10\x02\x12 \n" +
+	"\x1cSIGNING_ALGORITHM_ECDSA_P384\x10\x03*\xaa\x01\n" +
 	"\x13EncryptionAlgorithm\x12$\n" +
 	" ENCRYPTION_ALGORITHM_UNSPECIFIED\x10\x00\x12\"\n" +
 	"\x1eENCRYPTION_ALGORITHM_ECDH_P256\x10\x01\x12!\n" +

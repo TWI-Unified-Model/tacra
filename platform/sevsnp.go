@@ -201,6 +201,8 @@ func (p *tsmConfig) GenerateCSK(alg SigningAlgorithm) (*KeyPair, error) {
 	switch alg {
 	case SigningAlgorithmUnspecified, SigningAlgorithmECDSAP256:
 		return NewP256KeyPair()
+	case SigningAlgorithmECDSAP384:
+		return NewP384KeyPair()
 	case SigningAlgorithmRSA2048:
 		return NewRSA2048KeyPair()
 	default:

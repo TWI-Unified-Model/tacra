@@ -233,6 +233,32 @@ func TestSEVSNPRefusesTamperedReportAndOtherProviders(t *testing.T) {
 	}
 }
 
+// TestTSMGenerateCSK checks the curve of the CSK that the configfs-tsm
+// back-ends, one tsmConfig for SEV-SNP and TDX, generate for each ECDSA
+// algorithm.
+func TestTSMGenerateCSK(t *testing.T) {
+	p, err := NewTDX(WithTSMClient(&mockSNP{provider: tdxProvider, tdx: true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		alg   SigningAlgorithm
+		curve elliptic.Curve
+	}{
+		{SigningAlgorithmUnspecified, elliptic.P256()},
+		{SigningAlgorithmECDSAP256, elliptic.P256()},
+		{SigningAlgorithmECDSAP384, elliptic.P384()},
+	} {
+		csk, err := p.GenerateCSK(c.alg)
+		if err != nil {
+			t.Fatalf("CSK algorithm %d: %v", c.alg, err)
+		}
+		if key, ok := csk.Public().(*ecdsa.PublicKey); !ok || key.Curve != c.curve {
+			t.Fatalf("CSK algorithm %d: %T, expected ECDSA %s", c.alg, csk.Public(), c.curve.Params().Name)
+		}
+	}
+}
+
 func TestTDXEvidenceAllFreshnessKinds(t *testing.T) {
 	p, err := NewTDX(WithTSMClient(&mockSNP{provider: tdxProvider, tdx: true}),
 		WithClock(testClock), WithLocalEpoch(testEpoch))

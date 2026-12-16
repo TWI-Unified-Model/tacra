@@ -164,6 +164,8 @@ func (s *Simulated) GenerateCSK(alg platform.SigningAlgorithm) (*platform.KeyPai
 	switch alg {
 	case platform.SigningAlgorithmUnspecified, platform.SigningAlgorithmECDSAP256:
 		return platform.NewP256KeyPair()
+	case platform.SigningAlgorithmECDSAP384:
+		return platform.NewP384KeyPair()
 	case platform.SigningAlgorithmRSA2048:
 		return platform.NewRSA2048KeyPair()
 	default:

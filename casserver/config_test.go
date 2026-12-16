@@ -108,6 +108,17 @@ func TestConfigValidate(t *testing.T) {
 		})
 	}
 
+	t.Run("ECDSA P-384 as the CSK algorithm", func(t *testing.T) {
+		// The name as the README documents it for operators, spelled out so
+		// that the test pins it.
+		const documentedP384 = "ecdsa-p384-sha384"
+		c := validConfig()
+		c.Target["spiffe://example.org"].AcceptableCSKAlgorithms = []string{documentedP384}
+		policies, err := c.Validate()
+		require.NoError(t, err)
+		require.Equal(t, []string{documentedP384}, policies["spiffe://example.org"].AcceptableCSKAlgorithms)
+	})
+
 	t.Run("allow_any_measurement in place of measurements", func(t *testing.T) {
 		c := validConfig()
 		c.Target["spiffe://example.org"].Measurements = nil
