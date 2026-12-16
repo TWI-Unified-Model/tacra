@@ -38,7 +38,9 @@ func recordedSNPRule() *SNPRule {
 
 // recordedTDXRule is the TDX entry of the recorded runs: the TD attributes
 // refused.
-func recordedTDXRule() *TDXRule { return &TDXRule{AttributesRefused: "0x2000fff0"} }
+func recordedTDXRule() *TDXRule {
+	return &TDXRule{AttributesRefused: "0x2000fff0"}
+}
 
 // testModules are the platform modules with the product data this module ships.
 func testModules(t *testing.T) []platformModule {
@@ -61,9 +63,13 @@ func testEARModules() map[string]earModule {
 // Veraison kind appraises: it reads no EAR.
 type directModule struct{}
 
-func (directModule) Family() string { return "direct" }
+func (directModule) Family() string {
+	return "direct"
+}
 
-func (directModule) ParseRule(json.RawMessage) (familyRule, error) { return nil, nil }
+func (directModule) ParseRule(json.RawMessage) (familyRule, error) {
+	return nil, nil
+}
 
 func TestEARModules(t *testing.T) {
 	bySubmodule := earModules(append(testModules(t), directModule{}))

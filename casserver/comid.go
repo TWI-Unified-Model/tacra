@@ -72,7 +72,9 @@ type snpClaims struct {
 }
 
 // launchMeasurement is MEASUREMENT of the report.
-func (c *snpClaims) launchMeasurement() []byte { return c.measurement }
+func (c *snpClaims) launchMeasurement() []byte {
+	return c.measurement
+}
 
 // refusedWithoutRule refuses, when no platform rule is configured, what the
 // guest policy alone shows: a guest open to debugging or to migration.

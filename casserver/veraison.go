@@ -35,7 +35,9 @@ type veraisonKind struct{}
 // github.com/veraison/ear exports as EatProfile.
 const earProfile = "tag:github.com,2023:veraison/ear"
 
-func (veraisonKind) Name() string { return "veraison" }
+func (veraisonKind) Name() string {
+	return "veraison"
+}
 
 // Validate checks the configuration of a Veraison Verifier: its URL, the key
 // its Attestation Results are verified with, and the EAR submodules it speaks
@@ -92,10 +94,21 @@ type veraisonVerifier struct {
 	window     resultsWindow
 }
 
-func (v *veraisonVerifier) Name() string         { return v.name }
-func (v *veraisonVerifier) Kind() string         { return veraisonKind{}.Name() }
-func (v *veraisonVerifier) Provider() string     { return v.provider }
-func (v *veraisonVerifier) MediaTypes() []string { return v.mediaTypes }
+func (v *veraisonVerifier) Name() string {
+	return v.name
+}
+
+func (v *veraisonVerifier) Kind() string {
+	return veraisonKind{}.Name()
+}
+
+func (v *veraisonVerifier) Provider() string {
+	return v.provider
+}
+
+func (v *veraisonVerifier) MediaTypes() []string {
+	return v.mediaTypes
+}
 
 // Appraise runs one challenge-response session with the Verifier and returns
 // its Attestation Results, not yet verified: a session opened with the nonce,

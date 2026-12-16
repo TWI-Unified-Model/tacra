@@ -20,7 +20,9 @@ type psaClaims struct {
 }
 
 // launchMeasurement is the measurement of the one software component.
-func (c *psaClaims) launchMeasurement() []byte { return c.measurement }
+func (c *psaClaims) launchMeasurement() []byte {
+	return c.measurement
+}
 
 // ErrPSAClaims is returned when the Attestation Results of a PSA platform do
 // not carry the claims the Server reads.
@@ -68,9 +70,13 @@ type PSARule struct {
 	admitted [][]byte
 }
 
-func (psaModule) Family() string { return familyPSA }
+func (psaModule) Family() string {
+	return familyPSA
+}
 
-func (psaModule) EARSubmodule() string { return "PSA_IOT" }
+func (psaModule) EARSubmodule() string {
+	return "PSA_IOT"
+}
 
 // ReadEAR reads the claims of the PSA attestation token the Verifier annotated.
 func (psaModule) ReadEAR(annotated json.RawMessage) (familyClaims, error) {

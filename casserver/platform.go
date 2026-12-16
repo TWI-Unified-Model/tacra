@@ -159,9 +159,13 @@ func decodeEntry(raw json.RawMessage, v any) error {
 // sevsnp_products_path names.
 type snpModule struct{ products *snpProductData }
 
-func (*snpModule) Family() string { return familySEVSNP }
+func (*snpModule) Family() string {
+	return familySEVSNP
+}
 
-func (*snpModule) EARSubmodule() string { return "SEVSNP" }
+func (*snpModule) EARSubmodule() string {
+	return "SEVSNP"
+}
 
 // ReadEAR reads the fields of the attestation report from the annotated CoMID.
 func (*snpModule) ReadEAR(annotated json.RawMessage) (familyClaims, error) {
@@ -540,9 +544,13 @@ func (c tdxClaims) launchMeasurement() []byte {
 	return m
 }
 
-func (tdxModule) Family() string { return familyTDX }
+func (tdxModule) Family() string {
+	return familyTDX
+}
 
-func (tdxModule) EARSubmodule() string { return "TDX" }
+func (tdxModule) EARSubmodule() string {
+	return "TDX"
+}
 
 // ReadEAR reads the annotations. Annotations it cannot read are claims with
 // no field: the rule refuses them for the TD ATTRIBUTES they lack.
