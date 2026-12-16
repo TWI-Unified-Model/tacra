@@ -9,6 +9,7 @@ use (
 	./est
 	./gen/go
 	./platform
+	./platform/azuretdx
 	./platform/sim
 	./server
 )
