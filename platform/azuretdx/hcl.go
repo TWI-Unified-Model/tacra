@@ -109,10 +109,10 @@ func (r *hclReport) varData() []byte {
 }
 
 // commitsTo checks that the report names userData as its user data, that is,
-// that it is the report the write of this request produced. The HCL
-// regenerates its report asynchronously and the NV index of the user data is
-// shared, so a read can return an earlier report, made for the user data of
-// another writer.
+// that it is the report the write of this request produced. The HCL renews
+// its report on a read, at most once in 2 s, and the NV index of the user
+// data is shared, so a read can return an earlier report, made for the user
+// data of an earlier request or of another writer.
 func (r *hclReport) commitsTo(userData []byte) error {
 	varData := r.varData()
 	if len(varData) == 0 {

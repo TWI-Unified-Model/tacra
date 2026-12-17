@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/google/go-tpm/legacy/tpm2"
 )
@@ -262,14 +263,39 @@ func TestRSASSASignatureRefusals(t *testing.T) {
 	}
 }
 
+// The HCL renews its report on a read: the report is read at once after the
+// write, and HCLReport waits only before an attempt that follows a report for
+// other user data.
 func TestHCLReportRetriesAStaleReport(t *testing.T) {
 	userData := bytes.Repeat([]byte{testUserDataOctet}, sha512.Size)
 	stale := newMockHCLReport(t, bytes.Repeat([]byte{testOtherUserDataOctet}, sha512.Size), hclTDXReportType).raw
 	fresh := newMockHCLReport(t, userData, hclTDXReportType).raw
+	var waits []time.Duration
+	sleep := func(d time.Duration) {
+		waits = append(waits, d)
+	}
 
-	mock := &mockSession{t: t, hclReports: [][]byte{stale, fresh}}
-	v := &vtpm{open: mockOpen(mock)}
+	// The first report names the user data: one write, one read, and the
+	// wait is not used.
+	mock := &mockSession{t: t, hclReports: [][]byte{fresh}}
+	v := &vtpm{open: mockOpen(mock), sleep: sleep}
 	raw, err := v.HCLReport(userData)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(raw, fresh) {
+		t.Error("the report returned is not the one that names the user data")
+	}
+	if len(mock.writes) != 1 || len(waits) != 0 {
+		t.Errorf("%d writes of the user data and %d waits, expected 1 and 0", len(mock.writes), len(waits))
+	}
+
+	// The first report names other user data: one wait, a second write, and
+	// the second report.
+	waits = nil
+	mock = &mockSession{t: t, hclReports: [][]byte{stale, fresh}}
+	v = &vtpm{open: mockOpen(mock), sleep: sleep}
+	raw, err = v.HCLReport(userData)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -279,16 +305,25 @@ func TestHCLReportRetriesAStaleReport(t *testing.T) {
 	if len(mock.writes) != 2 || !bytes.Equal(mock.writes[1], userData) {
 		t.Errorf("%d writes of the user data, expected 2", len(mock.writes))
 	}
+	if !slices.Equal(waits, []time.Duration{vtpmReportRenewalWait}) {
+		t.Errorf("the waits were %v, expected one of %v", waits, vtpmReportRenewalWait)
+	}
 	if !mock.closed {
 		t.Error("the vTPM was not closed")
 	}
 
+	// Every report names other user data: a wait before each attempt after
+	// the first, and an error.
+	waits = nil
 	mock = &mockSession{t: t, hclReports: slices.Repeat([][]byte{stale}, vtpmMaxAttempts)}
-	v = &vtpm{open: mockOpen(mock)}
+	v = &vtpm{open: mockOpen(mock), sleep: sleep}
 	if _, err := v.HCLReport(userData); err == nil {
 		t.Error("a report that never named the user data was accepted")
 	}
 	if len(mock.writes) != vtpmMaxAttempts {
 		t.Errorf("%d writes of the user data, expected %d", len(mock.writes), vtpmMaxAttempts)
+	}
+	if len(waits) != vtpmMaxAttempts-1 {
+		t.Errorf("%d waits, expected %d", len(waits), vtpmMaxAttempts-1)
 	}
 }

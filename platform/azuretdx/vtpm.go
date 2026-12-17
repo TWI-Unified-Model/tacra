@@ -27,9 +27,12 @@ const (
 )
 
 const (
-	// The HCL regenerates its report asynchronously after the write of the
-	// user data; a read sooner than this returns the previous report.
-	vtpmGenerateReportDelay = 3 * time.Second
+	// The HCL renews its report when the NV index of the report is read, and
+	// not more than once in 2 s. A read within 2 s of a renewal returns the
+	// report of that renewal, also when the user data was written after it.
+	// After such a report the next attempt waits this long: the 2 s and a
+	// margin.
+	vtpmReportRenewalWait = 2200 * time.Millisecond
 
 	// The attempts at the write and read of the HCL report, and at the PCR
 	// read and the quote. A PCR extended between those two commands makes the
@@ -81,8 +84,10 @@ type tpmSession interface {
 
 // vtpm reaches the vTPM. Each operation opens the device and closes it again.
 type vtpm struct {
-	open                func() (tpmSession, error)
-	generateReportDelay time.Duration
+	open func() (tpmSession, error)
+	// sleep waits between two attempts at the HCL report. The tests replace
+	// it.
+	sleep func(time.Duration)
 }
 
 // newVTPM returns a vtpm that opens the first of devicePaths that opens.
@@ -94,16 +99,18 @@ func newVTPM(devicePaths []string) *vtpm {
 		}
 		return deviceSession{device: device}, nil
 	}
-	return &vtpm{open: open, generateReportDelay: vtpmGenerateReportDelay}
+	return &vtpm{open: open, sleep: time.Sleep}
 }
 
-// hclReportLock serializes the write, wait and read of the HCL report within
+// hclReportLock serializes the write and the read of the HCL report within
 // this process; the attempts of HCLReport cover writers in other processes.
 var hclReportLock sync.Mutex
 
-// HCLReport writes userData as the user data of the HCL, waits for the HCL to
-// regenerate its report, and reads the report back. It tries again while the
-// report read names the user data of another writer.
+// HCLReport writes userData as the user data of the HCL and reads the HCL
+// report back at once: the HCL renews the report on that read. A report that
+// names other user data was renewed less than 2 s ago, for an earlier request
+// or for another writer. HCLReport then waits until a read renews the report
+// again, and tries again.
 func (v *vtpm) HCLReport(userData []byte) ([]byte, error) {
 	hclReportLock.Lock()
 	defer hclReportLock.Unlock()
@@ -116,11 +123,12 @@ func (v *vtpm) HCLReport(userData []byte) ([]byte, error) {
 
 	var stale error
 	for attempt := 1; attempt <= vtpmMaxAttempts; attempt++ {
+		if attempt > 1 {
+			v.sleep(vtpmReportRenewalWait)
+		}
 		if err := session.writeUserData(userData); err != nil {
 			return nil, err
 		}
-		time.Sleep(v.generateReportDelay)
-
 		raw, err := session.readHCLReport()
 		if err != nil {
 			return nil, err
