@@ -71,6 +71,24 @@ type snpClaims struct {
 	hasMitVectors    bool
 }
 
+// launchMeasurement is MEASUREMENT of the report.
+func (c *snpClaims) launchMeasurement() []byte {
+	return c.measurement
+}
+
+// refusedWithoutRule refuses, when a platform rule is not configured, a guest
+// whose guest policy allows debugging and a guest whose guest policy allows a
+// migration agent.
+func (c *snpClaims) refusedWithoutRule() error {
+	if c.policy>>19&1 == 1 {
+		return errors.New("the guest policy has DEBUG set")
+	}
+	if c.policy>>18&1 == 1 {
+		return errors.New("the guest policy has MIGRATE_MA set")
+	}
+	return nil
+}
+
 // parseSNPClaims reads the annotated CoMID: in the annotated evidence,
 // tags[0] is base64 of the CoMID, CBOR tag 506 around the CoMID map. Its
 // triples (key 4) hold the reference-values (key 0), each a pair of an

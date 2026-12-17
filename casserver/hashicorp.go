@@ -37,9 +37,13 @@ type hashicorpVaultKind struct{}
 // configuration names none.
 const defaultHashicorpMount = "secret"
 
-func (hashicorpVaultKind) Name() string { return "hashicorp" }
+func (hashicorpVaultKind) Name() string {
+	return "hashicorp"
+}
 
-func (hashicorpVaultKind) Store() bool { return true }
+func (hashicorpVaultKind) Store() bool {
+	return true
+}
 
 func (hashicorpVaultKind) Validate(c *SecretVaultConfig) error {
 	switch {

@@ -119,7 +119,9 @@ type vaultRefusal struct {
 	Detail string
 }
 
-func (e *vaultRefusal) Error() string { return fmt.Sprintf("Secret Vault: %s: %s", e.Code, e.Detail) }
+func (e *vaultRefusal) Error() string {
+	return fmt.Sprintf("Secret Vault: %s: %s", e.Code, e.Detail)
+}
 
 // vaultInitiation is what the Secret Vault answers at initiation, a byte
 // string as unpadded base64url. It names the CEK suites that the Secret Vault
@@ -154,7 +156,9 @@ type vaultRetrieval struct {
 // as an HTTP status with an error code and a detail.
 type jsonVaultKind struct{}
 
-func (jsonVaultKind) Name() string { return "json" }
+func (jsonVaultKind) Name() string {
+	return "json"
+}
 
 func (jsonVaultKind) Validate(c *SecretVaultConfig) error {
 	if c.URL == "" {
@@ -163,7 +167,9 @@ func (jsonVaultKind) Validate(c *SecretVaultConfig) error {
 	return nil
 }
 
-func (jsonVaultKind) Store() bool { return false }
+func (jsonVaultKind) Store() bool {
+	return false
+}
 
 func (jsonVaultKind) New(c *SecretVaultConfig, tc *tls.Config) (secretVault, secretStore, error) {
 	return &jsonVault{

@@ -87,9 +87,9 @@ func (f *mockVerifier) setAnswer(fn func(nonce, evidence []byte, mediaType strin
 func newTestVerifiers(f *mockVerifier, key *ecdsa.PublicKey, window resultsWindow) map[string]verifierClient {
 	return map[string]verifierClient{
 		"veraison": &veraisonVerifier{name: "veraison", provider: "sev_guest", url: f.server.URL, client: f.server.Client(),
-			key: key, submods: []string{"SEVSNP"}, window: window},
+			key: key, submods: []string{"SEVSNP"}, modules: testEARModules(), window: window},
 		"tdx": &veraisonVerifier{name: "tdx", provider: "tdx_guest", url: "http://127.0.0.1:1", client: f.server.Client(),
-			key: key, submods: []string{"TDX"}, window: window},
+			key: key, submods: []string{"TDX"}, modules: testEARModules(), window: window},
 	}
 }
 
@@ -159,8 +159,8 @@ func TestVeraisonVerify(t *testing.T) {
 	nonce := []byte("the binding value, 64 octets in production...................")
 	comid := snpCoMID(t, gcpMilan())
 	window := resultsWindow{maxAge: 2 * time.Minute, skew: 5 * time.Second, now: func() time.Time { return now }}
-	v := &veraisonVerifier{name: "veraison", key: &veraisonKey.PublicKey, submods: []string{"SEVSNP"}, window: window}
-	tdx := &veraisonVerifier{name: "tdx", key: &otherKey.PublicKey, submods: []string{"TDX"}, window: window}
+	v := &veraisonVerifier{name: "veraison", key: &veraisonKey.PublicKey, submods: []string{"SEVSNP"}, modules: testEARModules(), window: window}
+	tdx := &veraisonVerifier{name: "tdx", key: &otherKey.PublicKey, submods: []string{"TDX"}, modules: testEARModules(), window: window}
 
 	t.Run("affirming results signed by the key of the Verifier are accepted", func(t *testing.T) {
 		jws := signEAR(t, veraisonKey, nonce, now.Add(-10*time.Second), "SEVSNP", "affirming", comid)
@@ -169,9 +169,10 @@ func TestVeraisonVerify(t *testing.T) {
 		require.Equal(t, "veraison", res.Verifier)
 		require.Equal(t, familySEVSNP, res.Family)
 		require.Equal(t, testMeasurement, res.Measurement)
-		require.NotNil(t, res.SNP)
-		require.Equal(t, uint64(0x30000), res.SNP.policy)
-		require.Equal(t, classByChip, res.SNP.class)
+		claims, ok := res.Claims.(*snpClaims)
+		require.True(t, ok)
+		require.Equal(t, uint64(0x30000), claims.policy)
+		require.Equal(t, classByChip, claims.class)
 		require.Equal(t, now.Add(-10*time.Second), res.IssuedAt.UTC())
 		require.Equal(t, jws, res.Raw)
 	})
@@ -220,8 +221,8 @@ func TestVeraisonVerify(t *testing.T) {
 		res, err := v.Verify(jws, nonce)
 		require.NoError(t, err)
 		require.Nil(t, res.Measurement)
-		require.Nil(t, res.SNP)
-		require.ErrorContains(t, res.SNPErr, "no launch measurement")
+		require.Nil(t, res.Claims)
+		require.ErrorContains(t, res.ClaimsErr, "no launch measurement")
 	})
 	t.Run("TDX results carry the MRTD and the TD attributes", func(t *testing.T) {
 		mrtd := make([]byte, 48)
@@ -233,14 +234,20 @@ func TestVeraisonVerify(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, familyTDX, res.Family)
 		require.Equal(t, mrtd, res.Measurement)
-		require.Equal(t, "0000000010000000", res.TDX["td_attributes"])
+		require.Equal(t, tdxClaims{"mrtd": hex.EncodeToString(mrtd), "td_attributes": "0000000010000000"}, res.Claims)
+	})
+	t.Run("a submodule that is not read by any platform module is refused", func(t *testing.T) {
+		cca := &veraisonVerifier{name: "cca", key: &otherKey.PublicKey, submods: []string{"CCA"}, modules: testEARModules(), window: window}
+		_, err := cca.Verify(signEAR(t, otherKey, nonce, now, "CCA", "affirming", map[string]string{}), nonce)
+		require.ErrorIs(t, err, ErrEARMalformed)
+		require.ErrorContains(t, err, `the EAR submodule "CCA" has no platform family`)
 	})
 }
 
 func TestVeraisonKindValidate(t *testing.T) {
 	kind := veraisonKind{}
 	ok := &VerifierConfig{URL: "https://veraison.example", EARKeyPath: "/keys/veraison.jwk", Provider: "sev_guest", Submods: []string{"SEVSNP"}}
-	require.NoError(t, kind.Validate(ok))
+	require.NoError(t, kind.Validate(ok, testModules(t)))
 	for _, tt := range []struct {
 		name   string
 		mutate func(c *VerifierConfig)
@@ -255,7 +262,7 @@ func TestVeraisonKindValidate(t *testing.T) {
 			c := *ok
 			c.Submods = append([]string(nil), ok.Submods...)
 			tt.mutate(&c)
-			require.ErrorContains(t, kind.Validate(&c), tt.err)
+			require.ErrorContains(t, kind.Validate(&c, testModules(t)), tt.err)
 		})
 	}
 	_, found := verifierKindNamed("")

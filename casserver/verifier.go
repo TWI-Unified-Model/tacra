@@ -24,17 +24,20 @@ var (
 // Server sends it Evidence and obtains its Attestation Results, and how it
 // verifies and reads them. The configuration names the kind of each Verifier;
 // the kinds are listed in verifierKinds, and another kind is a new type there.
-// The rest of the Server sees a verifierClient.
+// A kind does not name a platform family: the claims of a family in the
+// Attestation Results are read by the platform module of the family. The rest
+// of the Server sees a verifierClient.
 type verifierKind interface {
 	// Name is the kind as the configuration spells it.
 	Name() string
-	// Validate checks the configuration of a Verifier of the kind; the caller
-	// names the Verifier.
-	Validate(c *VerifierConfig) error
+	// Validate checks the configuration of a Verifier of the kind against the
+	// platform modules of the Server; the caller names the Verifier.
+	Validate(c *VerifierConfig, modules []platformModule) error
 	// New builds a Verifier of the kind from its configuration, with the TLS
-	// configuration the Server calls it with and the window its Attestation
-	// Results are accepted in.
-	New(name string, c *VerifierConfig, tc *tls.Config, window resultsWindow) (verifierClient, error)
+	// configuration the Server calls it with, the window its Attestation
+	// Results are accepted in, and the platform modules that read the claims
+	// of their families.
+	New(name string, c *VerifierConfig, tc *tls.Config, window resultsWindow, modules []platformModule) (verifierClient, error)
 }
 
 // A verifierClient is one configured Verifier.
@@ -94,7 +97,7 @@ func verifierKindNames() string {
 }
 
 // newVerifiers builds the configured Verifiers, each by its kind.
-func newVerifiers(c *Config, window resultsWindow) (map[string]verifierClient, error) {
+func newVerifiers(c *Config, window resultsWindow, modules []platformModule) (map[string]verifierClient, error) {
 	verifiers := make(map[string]verifierClient, len(c.Verifier))
 	for name, v := range c.Verifier {
 		kind, ok := verifierKindNamed(v.VerifierKind)
@@ -105,7 +108,7 @@ func newVerifiers(c *Config, window resultsWindow) (map[string]verifierClient, e
 		if err != nil {
 			return nil, fmt.Errorf("configuring Verifier %q: %w", name, err)
 		}
-		client, err := kind.New(name, v, tc, window)
+		client, err := kind.New(name, v, tc, window, modules)
 		if err != nil {
 			return nil, fmt.Errorf("configuring Verifier %q: %w", name, err)
 		}

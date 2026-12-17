@@ -17,9 +17,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func hexKey(handle []byte) []byte { return []byte(hex.EncodeToString(handle)) }
+func hexKey(handle []byte) []byte {
+	return []byte(hex.EncodeToString(handle))
+}
 
-func b64u(b []byte) string { return base64.RawURLEncoding.EncodeToString(b) }
+func b64u(b []byte) string {
+	return base64.RawURLEncoding.EncodeToString(b)
+}
 
 // testMeasurement is the launch measurement the test Verifier annotates.
 var testMeasurement = func() []byte {

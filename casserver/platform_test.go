@@ -38,13 +38,45 @@ func recordedSNPRule() *SNPRule {
 
 // recordedTDXRule is the TDX entry of the recorded runs: the TD attributes
 // refused.
-func recordedTDXRule() *TDXRule { return &TDXRule{AttributesRefused: "0x2000fff0"} }
+func recordedTDXRule() *TDXRule {
+	return &TDXRule{AttributesRefused: "0x2000fff0"}
+}
 
 // testModules are the platform modules with the product data this module ships.
 func testModules(t *testing.T) []platformModule {
 	modules, err := platformModules(&Config{})
 	require.NoError(t, err)
 	return modules
+}
+
+// testEARModules are, by EAR submodule, the platform modules with the product
+// data this module ships.
+func testEARModules() map[string]earModule {
+	modules, err := platformModules(&Config{})
+	if err != nil {
+		panic(err)
+	}
+	return earModules(modules)
+}
+
+// directModule is the platform module of a family that a Verifier of the
+// Veraison kind does not appraise: it does not read an EAR.
+type directModule struct{}
+
+func (directModule) Family() string {
+	return "direct"
+}
+
+func (directModule) ParseRule(json.RawMessage) (familyRule, error) {
+	return nil, nil
+}
+
+func TestEARModules(t *testing.T) {
+	bySubmodule := earModules(append(testModules(t), directModule{}))
+	require.Len(t, bySubmodule, 3)
+	for submodule, family := range map[string]string{"SEVSNP": familySEVSNP, "TDX": familyTDX, "PSA_IOT": familyPSA} {
+		require.Equal(t, family, bySubmodule[submodule].Family())
+	}
 }
 
 // ruleJSON writes the entries as the rule file holds them.
@@ -79,7 +111,7 @@ func snpResult(h snpHost) *attestationResults {
 	if h.byCSP {
 		class = classByCSP
 	}
-	return &attestationResults{Family: familySEVSNP, Measurement: h.measurement, SNP: &snpClaims{
+	return &attestationResults{Family: familySEVSNP, Measurement: h.measurement, Claims: &snpClaims{
 		class: class, measurement: h.measurement, policy: h.policy, platformInfo: h.platformInfo,
 		reportedTCB: h.reportedTCB, committedTCB: h.committedTCB, hasCPUID: !h.noCPUID, family: h.family, model: h.model,
 		chipID: chip, launchMitVector: h.launchMit, currentMitVector: h.currentMit, hasMitVectors: !h.noMitVectors,
@@ -160,7 +192,7 @@ func repeatHex(s string, n int) string {
 
 func TestPlatformRuleTDX(t *testing.T) {
 	rule := recordedRule(t)
-	ok := &attestationResults{Family: familyTDX, TDX: map[string]string{"td_attributes": "0000000010000000"}}
+	ok := &attestationResults{Family: familyTDX, Claims: tdxClaims{"td_attributes": "0000000010000000"}}
 	_, err := rule.Check(ok)
 	require.NoError(t, err)
 
@@ -174,12 +206,14 @@ func TestPlatformRuleTDX(t *testing.T) {
 		{name: "not hex", attr: "zz", err: "TD ATTRIBUTES"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			_, err := rule.Check(&attestationResults{Family: familyTDX, TDX: map[string]string{"td_attributes": tt.attr}})
+			_, err := rule.Check(&attestationResults{Family: familyTDX, Claims: tdxClaims{"td_attributes": tt.attr}})
 			require.ErrorIs(t, err, ErrPlatform)
 			require.ErrorContains(t, err, tt.err)
 		})
 	}
-	_, err = rule.Check(&attestationResults{Family: familyTDX, TDX: map[string]string{}})
+	_, err = rule.Check(&attestationResults{Family: familyTDX, Claims: tdxClaims{}})
+	require.ErrorContains(t, err, "annotated no TD ATTRIBUTES")
+	_, err = rule.Check(&attestationResults{Family: familyTDX})
 	require.ErrorContains(t, err, "annotated no TD ATTRIBUTES")
 	_, err = rule.Check(&attestationResults{Family: "other"})
 	require.ErrorContains(t, err, `no platform rule for family "other"`)
