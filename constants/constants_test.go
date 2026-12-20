@@ -29,6 +29,8 @@ func TestNames(t *testing.T) {
 		{string(constants.CredentialAcquisitionModeRetrieve), "retrieve"},
 		{string(constants.RATSModelPassport), "passport"},
 		{string(constants.RATSModelBackgroundCheck), "background-check"},
+		{constants.CSKAlgorithmECDSAP256, "ecdsa-p256-sha256"},
+		{constants.CSKAlgorithmECDSAP384, "ecdsa-p384-sha384"},
 		{constants.BindingMethod, "binding-input"},
 		{constants.BindingHash, "sha512"},
 	}
@@ -60,8 +62,26 @@ func TestCredentialTypes(t *testing.T) {
 	}
 }
 
+// TestCSKAlgorithms checks that the list holds the name of every CSK algorithm
+// once, and that a caller who changes its slice does not change the next one.
+func TestCSKAlgorithms(t *testing.T) {
+	expected := []string{
+		constants.CSKAlgorithmECDSAP256,
+		constants.CSKAlgorithmECDSAP384,
+	}
+	cskAlgorithms := constants.CSKAlgorithms()
+	if !slices.Equal(cskAlgorithms, expected) {
+		t.Fatalf("the CSK algorithms are %v, expected %v", cskAlgorithms, expected)
+	}
+	cskAlgorithms[0] = "changed"
+	if next := constants.CSKAlgorithms(); !slices.Equal(next, expected) {
+		t.Errorf("a change of a returned slice reached the next call: %v", next)
+	}
+}
+
 // TestPresentNonceHandleBounds checks that the minimum holds the 128 bits of
-// entropy that TACRA requires, and that it does not exceed the maximum.
+// entropy that TACRA requires, that it does not exceed the maximum, and that
+// the size that a CAS Server issues lies within the two bounds.
 func TestPresentNonceHandleBounds(t *testing.T) {
 	minimum, maximum := constants.PresentNonceHandleMinimumOctets, constants.PresentNonceHandleMaximumOctets
 	if bits := minimum * 8; bits < 128 {
@@ -69,5 +89,8 @@ func TestPresentNonceHandleBounds(t *testing.T) {
 	}
 	if minimum > maximum {
 		t.Errorf("the minimum of %d octets exceeds the maximum of %d octets", minimum, maximum)
+	}
+	if issued := constants.PresentNonceHandleIssuedOctets; issued < minimum || issued > maximum {
+		t.Errorf("the issued size of %d octets lies outside the bounds of %d and %d octets", issued, minimum, maximum)
 	}
 }
