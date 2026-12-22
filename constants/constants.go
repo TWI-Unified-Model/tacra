@@ -1,8 +1,9 @@
 // Package constants holds the names and the bounds that TACRA sets and that
 // every implementation shares: the Credential Types, the Freshness Kinds, the
-// Credential Acquisition Modes, the RATS models, the bounds of a present-nonce
-// Freshness Handle, and the names of the method and of the hash of the
-// Binding.
+// Credential Acquisition Modes, the RATS models, the names of the CSK
+// algorithms, the bounds of a present-nonce Freshness Handle, and the names
+// of the method and of the hash of the Binding. It also holds the size of the
+// Handle that a CAS Server of this proof of concept issues.
 package constants
 
 // CredentialType is a Credential Type of TACRA, by the name that a Credential
@@ -87,12 +88,35 @@ const (
 	RATSModelBackgroundCheck RATSModel = "background-check"
 )
 
+// The names of the CSK algorithms, as a Credential Acquisition Mechanism
+// carries them in the list of the algorithms that a Credential Authority
+// accepts.
+const (
+	// CSKAlgorithmECDSAP256 is ECDSA with the curve P-256 and SHA-256.
+	CSKAlgorithmECDSAP256 = "ecdsa-p256-sha256"
+	// CSKAlgorithmECDSAP384 is ECDSA with the curve P-384 and SHA-384.
+	CSKAlgorithmECDSAP384 = "ecdsa-p384-sha384"
+)
+
+// CSKAlgorithms returns the names of the CSK algorithms in a slice that the
+// caller owns.
+func CSKAlgorithms() []string {
+	return []string{
+		CSKAlgorithmECDSAP256,
+		CSKAlgorithmECDSAP384,
+	}
+}
+
 // The bounds of a present-nonce Freshness Handle, in octets. The minimum holds
 // the 128 bits of entropy that TACRA requires of such a Handle.
 const (
 	PresentNonceHandleMinimumOctets = 16
 	PresentNonceHandleMaximumOctets = 64
 )
+
+// PresentNonceHandleIssuedOctets is the size, in octets, of the present-nonce
+// Freshness Handle that a CAS Server of this proof of concept issues.
+const PresentNonceHandleIssuedOctets = 32
 
 // The names of the method and of the hash of the TACRA Binding (Binding
 // Credential Keys to Evidence), as a Credential Acquisition Mechanism carries
