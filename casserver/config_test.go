@@ -1,6 +1,7 @@
 package casserver
 
 import (
+	"fmt"
 	"path/filepath"
 	"testing"
 	"time"
@@ -15,6 +16,10 @@ import (
 // a2. The tests of the configuration do not appraise any Evidence, so the
 // value is short and is not compared with the measurement in any Evidence.
 const launchMeasurement = "a0a1a2"
+
+// unsupportedCSKAlgorithm is the name of a CSK algorithm that this Server does
+// not support.
+const unsupportedCSKAlgorithm = "rsa-2048-sha256"
 
 func validConfig() *Config {
 	return &Config{
@@ -41,7 +46,7 @@ func TestConfigValidate(t *testing.T) {
 		require.Equal(t, []constants.CredentialType{constants.CredentialTypeX509}, p.CredentialTypes)
 		require.Equal(t, constants.FreshnessKindPresentNonce, p.FreshnessKind)
 		require.Equal(t, 5*time.Minute, p.ExpiresIn)
-		require.Equal(t, []string{"ecdsa-p256-sha256"}, p.AcceptableCSKAlgorithms)
+		require.Equal(t, []string{constants.CSKAlgorithmECDSAP256}, p.AcceptableCSKAlgorithms)
 		require.Equal(t, [][]byte{{0xa0, 0xa1, 0xa2}}, p.Measurements)
 	})
 
@@ -57,8 +62,8 @@ func TestConfigValidate(t *testing.T) {
 		{name: "Credential Type not enrollable", mutate: func(c *Config) { c.Target["spiffe://example.org"].CredentialTypes = []constants.CredentialType{"jwt"} }, err: `Credential Type "jwt" cannot be enrolled`},
 		{name: "Freshness Kind not supported", mutate: func(c *Config) { c.Target["spiffe://example.org"].FreshnessKind = "absent-none" }, err: `freshness_kind "absent-none" is not supported`},
 		{name: "csk not supported", mutate: func(c *Config) {
-			c.Target["spiffe://example.org"].AcceptableCSKAlgorithms = []string{"rsa-2048-sha256"}
-		}, err: `acceptable_csk "rsa-2048-sha256" is not supported`},
+			c.Target["spiffe://example.org"].AcceptableCSKAlgorithms = []string{unsupportedCSKAlgorithm}
+		}, err: fmt.Sprintf("acceptable_csk %q is not supported", unsupportedCSKAlgorithm)},
 		{name: "no verifiers", mutate: func(c *Config) { c.Target["spiffe://example.org"].Verifiers = nil }, err: "at least one Verifier must be configured"},
 		{name: "Verifier not configured", mutate: func(c *Config) { c.Target["spiffe://example.org"].Verifiers = []string{"tdx"} }, err: `Verifier "tdx" is not configured`},
 		{name: "measurement not hex", mutate: func(c *Config) { c.Target["spiffe://example.org"].Measurements = []string{"zz"} }, err: `measurement "zz" is not hex`},
@@ -111,14 +116,11 @@ func TestConfigValidate(t *testing.T) {
 	}
 
 	t.Run("ECDSA P-384 as the CSK algorithm", func(t *testing.T) {
-		// The name as the README documents it for operators, spelled out so
-		// that the test pins it.
-		const documentedP384 = "ecdsa-p384-sha384"
 		c := validConfig()
-		c.Target["spiffe://example.org"].AcceptableCSKAlgorithms = []string{documentedP384}
+		c.Target["spiffe://example.org"].AcceptableCSKAlgorithms = []string{constants.CSKAlgorithmECDSAP384}
 		policies, err := c.Validate()
 		require.NoError(t, err)
-		require.Equal(t, []string{documentedP384}, policies["spiffe://example.org"].AcceptableCSKAlgorithms)
+		require.Equal(t, []string{constants.CSKAlgorithmECDSAP384}, policies["spiffe://example.org"].AcceptableCSKAlgorithms)
 	})
 
 	t.Run("allow_any_measurement in place of measurements", func(t *testing.T) {

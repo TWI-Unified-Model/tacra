@@ -7,7 +7,7 @@ replace github.com/TWI-Unified-Model/tacra/constants => ../constants
 replace github.com/TWI-Unified-Model/tacra/container => ../container
 
 require (
-	github.com/TWI-Unified-Model/tacra/constants v0.0.0-20261112212256-c40a1def0f3a
+	github.com/TWI-Unified-Model/tacra/constants v0.0.0-20261222135740-62b7ac7beecf
 	github.com/TWI-Unified-Model/tacra/container v0.0.0-20261202005345-1c62486e34a9
 	github.com/fxamacker/cbor/v2 v2.9.1
 	github.com/go-jose/go-jose/v4 v4.1.6

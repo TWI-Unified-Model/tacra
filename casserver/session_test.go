@@ -17,10 +17,10 @@ func TestSessionsMintAndConsume(t *testing.T) {
 		workloadID: "workload-1", clientID: "client-1", expires: now.Add(5 * time.Minute)}
 	handle, err := s.mint(ss)
 	require.NoError(t, err)
-	require.Len(t, handle, handleSize)
+	require.Len(t, handle, constants.PresentNonceHandleIssuedOctets)
 
 	t.Run("a Handle never issued is unknown", func(t *testing.T) {
-		_, err := s.consume(make([]byte, 32), constants.FreshnessKindPresentNonce, ss.target, "x509", "internal", "workload-1", ss.clientID)
+		_, err := s.consume(make([]byte, constants.PresentNonceHandleIssuedOctets), constants.FreshnessKindPresentNonce, ss.target, "x509", "internal", "workload-1", ss.clientID)
 		require.ErrorIs(t, err, ErrUnknownHandle)
 	})
 	t.Run("another Target is not correlated", func(t *testing.T) {

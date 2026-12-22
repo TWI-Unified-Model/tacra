@@ -484,11 +484,11 @@ func parseCSR(der []byte, acceptable []string) (*x509.CertificateRequest, error)
 	pub, isECDSA := csr.PublicKey.(*ecdsa.PublicKey)
 	for _, alg := range acceptable {
 		switch alg {
-		case cskECDSAP256:
+		case constants.CSKAlgorithmECDSAP256:
 			if isECDSA && pub.Curve == elliptic.P256() && csr.SignatureAlgorithm == x509.ECDSAWithSHA256 {
 				return csr, nil
 			}
-		case cskECDSAP384:
+		case constants.CSKAlgorithmECDSAP384:
 			if isECDSA && pub.Curve == elliptic.P384() && csr.SignatureAlgorithm == x509.ECDSAWithSHA384 {
 				return csr, nil
 			}
