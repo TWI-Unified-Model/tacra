@@ -98,6 +98,12 @@ message InitiateCredentialAcquisitionResponse {
 
     // CEK algorithm for Retrieval. Present when mode is retrieve.
     optional EncryptionAlgorithm encryption_algorithm = 5;
+
+    // The list of acceptable algorithms, in the decreasing order of
+    // preference: CSK algorithms when mode is enroll, CEK algorithms when
+    // mode is retrieve. Each name is as the Credential Acquisition Mechanism
+    // carries it.
+    repeated string ciphers = 6;
 }
 
 message EnrollCredentialRequest {
