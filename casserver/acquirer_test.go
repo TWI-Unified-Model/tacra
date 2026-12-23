@@ -59,7 +59,7 @@ func newAcquirerTest(t *testing.T) *acquirerTest {
 	log, _ := test.NewNullLogger()
 	policies := map[string]*Policy{
 		testTarget: {Name: testTarget, Mode: constants.CredentialAcquisitionModeEnroll, CredentialTypes: []constants.CredentialType{constants.CredentialTypeX509}, FreshnessKind: constants.FreshnessKindPresentNonce,
-			ExpiresIn: 5 * time.Minute, Verifiers: []string{"veraison"}, AcceptableCSKAlgorithms: []string{"ecdsa-p256-sha256"},
+			ExpiresIn: 5 * time.Minute, Verifiers: []string{"veraison"}, AcceptableCSKAlgorithms: []string{constants.CSKAlgorithmECDSAP256},
 			Measurements: [][]byte{testMeasurement}},
 		testVaultTarget: {Name: testVaultTarget, Mode: constants.CredentialAcquisitionModeRetrieve, CredentialTypes: []constants.CredentialType{constants.CredentialTypeJWT}, FreshnessKind: constants.FreshnessKindPresentNonce,
 			ExpiresIn: 5 * time.Minute, RATSModel: constants.RATSModelBackgroundCheck},
@@ -87,9 +87,9 @@ func TestInitiate(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, constants.CredentialAcquisitionModeEnroll, res.Mode)
 		require.Equal(t, constants.FreshnessKindPresentNonce, res.FreshnessKind)
-		require.Len(t, res.Handle, 32)
+		require.Len(t, res.Handle, constants.PresentNonceHandleIssuedOctets)
 		require.Equal(t, uint32(300), res.ExpiresInSeconds)
-		require.Equal(t, []string{"ecdsa-p256-sha256"}, res.AcceptableCSKAlgorithms)
+		require.Equal(t, []string{constants.CSKAlgorithmECDSAP256}, res.AcceptableCSKAlgorithms)
 		require.Empty(t, res.AcceptableCEKSuites)
 		require.Equal(t, []string{testProfile}, res.AcceptableEvidence)
 	})
@@ -566,9 +566,9 @@ func TestParseCSRAlgorithms(t *testing.T) {
 	rsaKey, err := rsa.GenerateKey(rand.Reader, rsaKeySize)
 	require.NoError(t, err)
 	rsaCSR := newCSR(rsaKey, x509.SHA256WithRSA)
-	onlyP256 := []string{cskECDSAP256}
-	onlyP384 := []string{cskECDSAP384}
-	both := []string{cskECDSAP256, cskECDSAP384}
+	onlyP256 := []string{constants.CSKAlgorithmECDSAP256}
+	onlyP384 := []string{constants.CSKAlgorithmECDSAP384}
+	both := []string{constants.CSKAlgorithmECDSAP256, constants.CSKAlgorithmECDSAP384}
 	for _, tt := range []struct {
 		name       string
 		csr        []byte

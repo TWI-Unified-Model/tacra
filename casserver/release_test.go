@@ -82,7 +82,7 @@ func newReleaseTest(t *testing.T) *releaseTest {
 	verifiers := map[string]verifierClient{"psa": &veraisonVerifier{name: "psa", mediaTypes: []string{psaTokenMediaType}, url: f.server.URL,
 		client: f.server.Client(), key: &key.PublicKey, submods: []string{"PSA_IOT"}, modules: testEARModules(), window: window}}
 	enroll := &Policy{Name: storeTarget, Mode: constants.CredentialAcquisitionModeEnroll, CredentialTypes: []constants.CredentialType{constants.CredentialTypeX509},
-		FreshnessKind: constants.FreshnessKindPresentNonce, ExpiresIn: 5 * time.Minute, Verifiers: []string{"psa"}, AcceptableCSKAlgorithms: []string{"ecdsa-p256-sha256"},
+		FreshnessKind: constants.FreshnessKindPresentNonce, ExpiresIn: 5 * time.Minute, Verifiers: []string{"psa"}, AcceptableCSKAlgorithms: []string{constants.CSKAlgorithmECDSAP256},
 		Measurements: [][]byte{psaMeasurement}}
 	enroll.Retrieve = &Policy{Name: storeTarget, Mode: constants.CredentialAcquisitionModeRetrieve, CredentialTypes: []constants.CredentialType{constants.CredentialTypeJWT},
 		FreshnessKind: constants.FreshnessKindPresentNonce, ExpiresIn: 5 * time.Minute, Verifiers: []string{"psa"}, Measurements: [][]byte{psaMeasurement},
@@ -121,7 +121,7 @@ func TestInitiateForATargetOfTwoModes(t *testing.T) {
 	init, err = x.a.Initiate(context.Background(), Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: storeTarget, CredentialType: constants.CredentialTypeJWT})
 	require.NoError(t, err)
 	require.Equal(t, constants.CredentialAcquisitionModeRetrieve, init.Mode)
-	require.Len(t, init.Handle, 32)
+	require.Len(t, init.Handle, constants.PresentNonceHandleIssuedOctets)
 	require.Equal(t, []string{container.AcceptableMLKEM768P256, container.AcceptableDHKEMP256}, init.AcceptableCEKSuites)
 
 	_, err = x.a.Initiate(context.Background(), Initiation{WorkloadID: testWorkloadID, ClientID: testClientID, Target: storeTarget, CredentialType: constants.CredentialTypeAPIKey})

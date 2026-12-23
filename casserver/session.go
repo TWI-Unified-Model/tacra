@@ -11,10 +11,6 @@ import (
 	"github.com/TWI-Unified-Model/tacra/constants"
 )
 
-// handleSize is the size of a present-nonce Handle this Server mints: 32
-// octets, within the bounds of TACRA, with 256 bits of entropy.
-const handleSize = 32
-
 // session is one exchange whose Handle is still valid. An exchange starts
 // with Initiate-Credential-Acquisition and continues with a second call,
 // Enroll-Credential or Retrieve-Credential; the session holds what the second
@@ -48,7 +44,7 @@ func newSessions(now func() time.Time) *sessions {
 
 // mint issues a present-nonce Handle for the session.
 func (s *sessions) mint(ss session) ([]byte, error) {
-	handle := make([]byte, handleSize)
+	handle := make([]byte, constants.PresentNonceHandleIssuedOctets)
 	if _, err := rand.Read(handle); err != nil {
 		return nil, fmt.Errorf("mint Freshness Handle: %w", err)
 	}

@@ -14,17 +14,11 @@ import (
 // The Credential Types Enrollment mints.
 var enrollableCredentialTypes = []constants.CredentialType{constants.CredentialTypeX509, constants.CredentialTypeWIC}
 
-// The names of the CSK algorithms, as acceptable_csk carries them.
-const (
-	cskECDSAP256 = "ecdsa-p256-sha256"
-	cskECDSAP384 = "ecdsa-p384-sha384"
-)
-
 // The CSK algorithms this Server accepts, and the ones a Target accepts when
 // its configuration does not name any.
 var (
-	supportedCSKAlgorithms = []string{cskECDSAP256, cskECDSAP384}
-	defaultCSKAlgorithms   = []string{cskECDSAP256}
+	supportedCSKAlgorithms = []string{constants.CSKAlgorithmECDSAP256, constants.CSKAlgorithmECDSAP384}
+	defaultCSKAlgorithms   = []string{constants.CSKAlgorithmECDSAP256}
 )
 
 // Config is the credential_acquisition block in the configuration of the
@@ -113,8 +107,8 @@ type TargetConfig struct {
 	RATSModel constants.RATSModel `hcl:"rats_model" json:"rats_model,omitempty"`
 
 	// AcceptableCSKAlgorithms lists the CSK algorithms the Credential Authority
-	// accepts for Enrollment: ecdsa-p256-sha256 (the default) or
-	// ecdsa-p384-sha384.
+	// accepts for Enrollment, by their names in the constants module:
+	// CSKAlgorithmECDSAP256 (the default) or CSKAlgorithmECDSAP384.
 	AcceptableCSKAlgorithms []string `hcl:"acceptable_csk" json:"acceptable_csk,omitempty"`
 
 	// Measurements lists, in hex, the launch measurements of the software that
