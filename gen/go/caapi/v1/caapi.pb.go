@@ -393,8 +393,8 @@ type InitiateCredentialAcquisitionResponse struct {
 	EncryptionAlgorithm *EncryptionAlgorithm `protobuf:"varint,5,opt,name=encryption_algorithm,json=encryptionAlgorithm,proto3,enum=caapi.v1.EncryptionAlgorithm,oneof" json:"encryption_algorithm,omitempty"`
 	// The list of acceptable algorithms, in the decreasing order of
 	// preference: CSK algorithms when mode is enroll, CEK algorithms when
-	// mode is retrieve. Each name is as the Credential Acquisition Mechanism
-	// carries it.
+	// mode is retrieve. The constants module names the CSK algorithms, and
+	// the container module names the CEK algorithms.
 	Ciphers       []string `protobuf:"bytes,6,rep,name=ciphers,proto3" json:"ciphers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
