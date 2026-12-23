@@ -24,6 +24,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 
+	"github.com/TWI-Unified-Model/tacra/constants"
 	"github.com/TWI-Unified-Model/tacra/container"
 	caapiv1 "github.com/TWI-Unified-Model/tacra/gen/go/caapi/v1"
 	"github.com/TWI-Unified-Model/tacra/platform"
@@ -33,6 +34,13 @@ import (
 const testTarget = "https://server.example"
 
 var testHandle = bytes.Repeat([]byte{0x0a}, 32)
+
+// The lists of acceptable algorithms that the initiations of the exchange
+// return.
+var (
+	testCSKCiphers = []string{constants.CSKAlgorithmECDSAP384, constants.CSKAlgorithmECDSAP256}
+	testCEKCiphers = []string{container.AcceptableMLKEM768P256, container.AcceptableDHKEMP256}
+)
 
 // The interceptor writes one file for each call, with the request, the
 // response or the refusal, and continues the sequence of the directory.
@@ -93,12 +101,14 @@ func TestInterceptor(t *testing.T) {
 }
 
 // exchange is an Enrollment and a Retrieval as a sidecar on the simulated
-// platform performs them, as records.
+// platform performs them, each after its initiation, as records.
 type exchange struct {
-	key         *ecdsa.PrivateKey
-	measurement []byte
-	enroll      Record
-	retrieve    Record
+	key              *ecdsa.PrivateKey
+	measurement      []byte
+	initiateEnroll   Record
+	enroll           Record
+	initiateRetrieve Record
+	retrieve         Record
 }
 
 func newExchange(t *testing.T) *exchange {
@@ -123,7 +133,7 @@ func newExchange(t *testing.T) *exchange {
 	}
 	enrollEvidence, err := plugin.GenerateEvidence(platform.EvidenceRequest{
 		FreshnessKind: platform.FreshnessKindPresentNonce, FreshnessHandle: testHandle, Target: testTarget,
-		BoundKey: &csk.PublicKey, CSR: csr, BoundKeyUse: platform.BoundKeyUseSign,
+		BoundKey: &csk.PublicKey, CSR: csr, BoundKeyUse: platform.BoundKeyUseSign, Ciphers: testCSKCiphers,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -150,7 +160,7 @@ func newExchange(t *testing.T) *exchange {
 	}
 	retrieveEvidence, err := plugin.GenerateEvidence(platform.EvidenceRequest{
 		FreshnessKind: platform.FreshnessKindPresentNonce, FreshnessHandle: testHandle, Target: testTarget,
-		BoundKey: cek.Public(), BoundKeyUse: platform.BoundKeyUseEncrypt,
+		BoundKey: cek.Public(), BoundKeyUse: platform.BoundKeyUseEncrypt, Ciphers: testCEKCiphers,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -166,12 +176,24 @@ func newExchange(t *testing.T) *exchange {
 	}
 
 	e := &exchange{key: key, measurement: measurement[:]}
-	e.enroll = record(t, 1, MethodEnroll, &caapiv1.EnrollCredentialRequest{
+	e.initiateEnroll = record(t, 1, MethodInitiate,
+		&caapiv1.InitiateCredentialAcquistionRequest{Target: testTarget, CredentialType: caapiv1.CredentialType_CREDENTIAL_TYPE_X509},
+		&caapiv1.InitiateCredentialAcquisitionResponse{
+			Mode: caapiv1.CredentialAcquisitionMode_ACQUISITION_ENROLL, FreshnessKind: caapiv1.FreshnessKind_FRESHNESS_KIND_PRESENT_NONCE,
+			FreshnessHandle: testHandle, Ciphers: testCSKCiphers,
+		})
+	e.enroll = record(t, 2, MethodEnroll, &caapiv1.EnrollCredentialRequest{
 		Target: testTarget, CredentialType: caapiv1.CredentialType_CREDENTIAL_TYPE_X509,
 		FreshnessKind: caapiv1.FreshnessKind_FRESHNESS_KIND_PRESENT_NONCE, FreshnessElement: testHandle,
 		Csr: csr, Evidence: enrollEvidence.Token, EvidenceProfile: proto.String(sim.MediaTypePSAToken),
 	}, &caapiv1.EnrollCredentialResponse{PlaintextCredential: pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})})
-	e.retrieve = record(t, 2, MethodRetrieve, &caapiv1.RetrieveCredentialRequest{
+	e.initiateRetrieve = record(t, 3, MethodInitiate,
+		&caapiv1.InitiateCredentialAcquistionRequest{Target: testTarget, CredentialType: caapiv1.CredentialType_CREDENTIAL_TYPE_JWT},
+		&caapiv1.InitiateCredentialAcquisitionResponse{
+			Mode: caapiv1.CredentialAcquisitionMode_ACQUISITION_RETRIEVE, FreshnessKind: caapiv1.FreshnessKind_FRESHNESS_KIND_PRESENT_NONCE,
+			FreshnessHandle: testHandle, Ciphers: testCEKCiphers,
+		})
+	e.retrieve = record(t, 4, MethodRetrieve, &caapiv1.RetrieveCredentialRequest{
 		Target: testTarget, CredentialType: caapiv1.CredentialType_CREDENTIAL_TYPE_JWT,
 		FreshnessKind: caapiv1.FreshnessKind_FRESHNESS_KIND_PRESENT_NONCE, FreshnessElement: testHandle,
 		CekPub: cekPub, Evidence: retrieveEvidence.Token, EvidenceProfile: proto.String(sim.MediaTypePSAToken),
@@ -202,11 +224,13 @@ func report(t *testing.T, opts Options, records ...Record) (string, int) {
 	return out.String(), failed
 }
 
-// The report recomputes the binding value from the request and finds it in
-// the token, verifies the signature of the token, and names what came back.
+// The report recomputes the binding value from the request and the list of
+// acceptable algorithms of its initiation and finds it in the token, verifies
+// the signature of the token, and names what came back.
 func TestReport(t *testing.T) {
 	e := newExchange(t)
-	out, failed := report(t, Options{AttestationKey: &e.key.PublicKey, ReferenceMeasurement: e.measurement}, e.enroll, e.retrieve)
+	out, failed := report(t, Options{AttestationKey: &e.key.PublicKey, ReferenceMeasurement: e.measurement},
+		e.initiateEnroll, e.enroll, e.initiateRetrieve, e.retrieve)
 	if failed != 0 {
 		t.Fatalf("%d checks failed:\n%s", failed, out)
 	}
@@ -216,8 +240,14 @@ func TestReport(t *testing.T) {
 	for _, expected := range []string{
 		"Enroll     Evidence: PSA attestation token,",
 		"signature of the Attestation Key: valid",
-		"nonce of the token = SHA-512(Freshness Element, Target, CSR): equal",
-		"nonce of the token = SHA-512(Freshness Element, Target, CEKpub): equal",
+		"<- enroll, present-nonce, Freshness Handle of 32 octets, ciphers, the most preferred first:",
+		"    " + constants.CSKAlgorithmECDSAP384 + "\n",
+		"    " + constants.CSKAlgorithmECDSAP256 + "  (12 ms)",
+		"nonce of the token = SHA-512(Freshness Element, Target, CSR, ciphers): equal",
+		"<- retrieve, present-nonce, Freshness Handle of 32 octets, ciphers, the most preferred first:",
+		"    " + container.AcceptableMLKEM768P256 + "\n",
+		"    " + container.AcceptableDHKEMP256 + "  (12 ms)",
+		"nonce of the token = SHA-512(Freshness Element, Target, CEKpub, ciphers): equal",
 		": the Reference Value",
 		`<- X.509 certificate for spiffe://example.org/workload, issued by "Example CA", valid until 2030-01-02T03:04:05Z`,
 		"<- hpke-base container, MLKEM768-P256,",
@@ -247,8 +277,61 @@ func TestReportFindsEvidenceBoundToAnotherKey(t *testing.T) {
 	if e.enroll.Request, err = protojson.Marshal(&req); err != nil {
 		t.Fatal(err)
 	}
+	out, failed := report(t, Options{AttestationKey: &e.key.PublicKey}, e.initiateEnroll, e.enroll)
+	if failed != 1 || !strings.Contains(out, "SHA-512(Freshness Element, Target, CSR, ciphers): DIFFERENT") {
+		t.Fatalf("%d checks failed:\n%s", failed, out)
+	}
+}
+
+// An initiation whose list of acceptable algorithms is not the list that the
+// Evidence is bound to, and a request whose initiation the records do not
+// hold: the report says so and counts it.
+func TestReportFindsEvidenceBoundToAnotherList(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		ciphers []string
+	}{
+		{name: "the list without its first algorithm", ciphers: testCSKCiphers[1:]},
+		{name: "the list in the other order", ciphers: []string{testCSKCiphers[1], testCSKCiphers[0]}},
+		{name: "an empty list"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			e := newExchange(t)
+			var answer caapiv1.InitiateCredentialAcquisitionResponse
+			if err := protojson.Unmarshal(e.initiateEnroll.Response, &answer); err != nil {
+				t.Fatal(err)
+			}
+			answer.Ciphers = tt.ciphers
+			var err error
+			if e.initiateEnroll.Response, err = protojson.Marshal(&answer); err != nil {
+				t.Fatal(err)
+			}
+			out, failed := report(t, Options{AttestationKey: &e.key.PublicKey}, e.initiateEnroll, e.enroll)
+			if failed != 1 || !strings.Contains(out, "SHA-512(Freshness Element, Target, CSR, ciphers): DIFFERENT") {
+				t.Fatalf("%d checks failed:\n%s", failed, out)
+			}
+		})
+	}
+	e := newExchange(t)
 	out, failed := report(t, Options{AttestationKey: &e.key.PublicKey}, e.enroll)
-	if failed != 1 || !strings.Contains(out, "SHA-512(Freshness Element, Target, CSR): DIFFERENT") {
+	if failed != 1 || !strings.Contains(out, "the records do not hold the initiation of this request") {
+		t.Fatalf("%d checks failed:\n%s", failed, out)
+	}
+}
+
+// Two exchanges for one Target whose initiations come before both requests:
+// the report finds the initiation of each request by its Freshness Handle.
+func TestReportOfInterleavedExchanges(t *testing.T) {
+	e := newExchange(t)
+	otherHandle := bytes.Repeat([]byte{0x0b}, 32)
+	other := record(t, 2, MethodInitiate,
+		&caapiv1.InitiateCredentialAcquistionRequest{Target: testTarget, CredentialType: caapiv1.CredentialType_CREDENTIAL_TYPE_X509},
+		&caapiv1.InitiateCredentialAcquisitionResponse{
+			Mode: caapiv1.CredentialAcquisitionMode_ACQUISITION_ENROLL, FreshnessKind: caapiv1.FreshnessKind_FRESHNESS_KIND_PRESENT_NONCE,
+			FreshnessHandle: otherHandle, Ciphers: testCSKCiphers[1:],
+		})
+	out, failed := report(t, Options{AttestationKey: &e.key.PublicKey}, e.initiateEnroll, other, e.enroll)
+	if failed != 0 || !strings.Contains(out, "SHA-512(Freshness Element, Target, CSR, ciphers): equal") {
 		t.Fatalf("%d checks failed:\n%s", failed, out)
 	}
 }
@@ -261,7 +344,7 @@ func TestReportFindsAnotherPlatformAndAnotherProgram(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, failed := report(t, Options{AttestationKey: &other.PublicKey, ReferenceMeasurement: bytes.Repeat([]byte{1}, 32)}, e.enroll)
+	out, failed := report(t, Options{AttestationKey: &other.PublicKey, ReferenceMeasurement: bytes.Repeat([]byte{1}, 32)}, e.initiateEnroll, e.enroll)
 	if failed != 1 || !strings.Contains(out, "signature of the Attestation Key: DOES NOT VERIFY") || !strings.Contains(out, ": NOT the Reference Value") {
 		t.Fatalf("%d checks failed:\n%s", failed, out)
 	}
@@ -274,7 +357,7 @@ func TestReportOfOtherRecords(t *testing.T) {
 		&caapiv1.InitiateCredentialAcquistionRequest{Target: testTarget, CredentialType: caapiv1.CredentialType_CREDENTIAL_TYPE_JWT, CredentialHint: "db"},
 		&caapiv1.InitiateCredentialAcquisitionResponse{
 			Mode: caapiv1.CredentialAcquisitionMode_ACQUISITION_RETRIEVE, FreshnessKind: caapiv1.FreshnessKind_FRESHNESS_KIND_PRESENT_NONCE,
-			FreshnessHandle: testHandle, EncryptionAlgorithm: caapiv1.EncryptionAlgorithm_ENCRYPTION_ALGORITHM_MLKEM768_P256.Enum(),
+			FreshnessHandle: testHandle, Ciphers: []string{container.AcceptableMLKEM768P256},
 		})
 	request, err := protojson.Marshal(&caapiv1.EnrollCredentialRequest{Target: testTarget, Evidence: []byte{1, 2, 3}, EvidenceProfile: proto.String("application/vnd.example")})
 	if err != nil {
@@ -287,7 +370,8 @@ func TestReportOfOtherRecords(t *testing.T) {
 	}
 	for _, expected := range []string{
 		`  Initiate   jwt for https://server.example, Credential Hint "db"`,
-		"<- retrieve, present-nonce, Freshness Handle of 32 octets, CEK MLKEM768-P256",
+		"<- retrieve, present-nonce, Freshness Handle of 32 octets, ciphers, the most preferred first:",
+		"    " + container.AcceptableMLKEM768P256 + "  (12 ms)",
 		"  Enroll     Evidence: application/vnd.example, 3 octets",
 		"<- refused: rpc error: code = PermissionDenied desc = remote attestation failed",
 	} {

@@ -29,8 +29,9 @@ const (
 
 // release is Retrieval when this Server reads the Secret Vault itself: it
 // appraises the Evidence as for Enrollment, with CEKpub as the subject of the
-// binding, reads the credential for the Target and seals it to CEKpub in the
-// hpke-base container.
+// binding and the suites that the policy accepts for the Target as its list of
+// acceptable algorithms, reads the credential for the Target and seals it to
+// CEKpub in the hpke-base container.
 func (a *Acquirer) release(ctx context.Context, p *Policy, in Retrieval, profile string) ([]byte, error) {
 	suite, err := container.SuiteOfCEKPub(in.CEKPub)
 	if err != nil {
@@ -42,7 +43,7 @@ func (a *Acquirer) release(ctx context.Context, p *Policy, in Retrieval, profile
 	}) {
 		return nil, status.Errorf(codes.InvalidArgument, "CEKpub is of the suite %s, which is not acceptable for Target %q", suite.KEM, p.Name)
 	}
-	res, err := a.appraise(ctx, p, in.Evidence, profile, BindingValue(in.FreshnessElement, in.Target, in.CEKPub))
+	res, err := a.appraise(ctx, p, in.Evidence, profile, BindingValue(in.FreshnessElement, in.Target, in.CEKPub, p.AcceptableCEKSuites))
 	if err != nil {
 		return nil, err
 	}

@@ -8,7 +8,8 @@
 //
 // The report does more than print. For Evidence that it can read, a PSA
 // attestation token, it computes the TACRA binding value from the request
-// itself, SHA-512 over the Freshness Element, the Target and the CSR or
-// CEKpub, and compares it with the nonce of the token. It verifies the
+// itself and from the answer to its initiation, SHA-512 over the Freshness
+// Element, the Target, the CSR or CEKpub and the list of acceptable
+// algorithms, and compares it with the nonce of the token. It verifies the
 // signature of the token with the public Attestation Key of the platform.
 package trace

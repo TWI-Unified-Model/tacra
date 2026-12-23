@@ -206,6 +206,7 @@ func (a *Acquirer) Initiate(ctx context.Context, in Initiation) (*InitiationResu
 			expiresIn = time.Duration(vi.ExpiresInSeconds) * time.Second
 		}
 		ss.expires = a.sessions.now().Add(expiresIn)
+		ss.ciphers = slices.Clone(vi.AcceptableCEKSuites)
 		a.sessions.remember(handle, ss)
 		return &InitiationResult{
 			Mode:                constants.CredentialAcquisitionModeRetrieve,
@@ -275,10 +276,12 @@ func (a *Acquirer) Enroll(ctx context.Context, in Enrollment) (*EnrollmentResult
 		return nil, err
 	}
 	// The request is well formed: the single-use Handle is consumed only now.
-	if err := a.consumeSession(in.FreshnessKind, in.FreshnessElement, in.Target, in.CredentialType, in.CredentialHint, in.WorkloadID, in.ClientID); err != nil {
+	if _, err := a.consumeSession(in.FreshnessKind, in.FreshnessElement, in.Target, in.CredentialType, in.CredentialHint, in.WorkloadID, in.ClientID); err != nil {
 		return nil, err
 	}
-	bv := BindingValue(in.FreshnessElement, in.Target, in.CSR)
+	// The binding covers the list of CSK algorithms that the policy accepts
+	// for the Target.
+	bv := BindingValue(in.FreshnessElement, in.Target, in.CSR, p.AcceptableCSKAlgorithms)
 	res, err := a.appraise(ctx, p, in.Evidence, profile, bv)
 	if err != nil {
 		return nil, err
@@ -342,7 +345,8 @@ func (a *Acquirer) Retrieve(ctx context.Context, in Retrieval) ([]byte, error) {
 		return nil, status.Error(codes.InvalidArgument, "CEKpub must be specified")
 	}
 	// The request is well formed: the single-use Handle is consumed only now.
-	if err := a.consumeSession(in.FreshnessKind, in.FreshnessElement, in.Target, in.CredentialType, in.CredentialHint, in.WorkloadID, in.ClientID); err != nil {
+	ss, err := a.consumeSession(in.FreshnessKind, in.FreshnessElement, in.Target, in.CredentialType, in.CredentialHint, in.WorkloadID, in.ClientID)
+	if err != nil {
 		return nil, err
 	}
 	if a.store != nil {
@@ -360,7 +364,9 @@ func (a *Acquirer) Retrieve(ctx context.Context, in Retrieval) ([]byte, error) {
 	case constants.RATSModelPassport:
 		// The Server asks the Verifier that the policy names and forwards the
 		// Attestation Results; the Secret Vault verifies them under the keys it holds.
-		bv := BindingValue(in.FreshnessElement, in.Target, in.CEKPub)
+		// The binding covers the list of acceptable algorithms that the Secret
+		// Vault answered at the initiation of this exchange.
+		bv := BindingValue(in.FreshnessElement, in.Target, in.CEKPub, ss.ciphers)
 		v, err := route(a.verifiers, in.Evidence, profile, p.Verifiers)
 		if err != nil {
 			return nil, status.Errorf(codes.PermissionDenied, "%v", err)
@@ -447,18 +453,19 @@ func checkBinding(method, hash string) error {
 	return nil
 }
 
-func (a *Acquirer) consumeSession(kind constants.FreshnessKind, element []byte, target string, credentialType constants.CredentialType, hint, workloadID, clientID string) error {
+func (a *Acquirer) consumeSession(kind constants.FreshnessKind, element []byte, target string, credentialType constants.CredentialType, hint, workloadID, clientID string) (session, error) {
 	if kind != constants.FreshnessKindPresentNonce {
-		return status.Errorf(codes.InvalidArgument, "Freshness Kind %q differs from %s, the kind named at initiation", kind, constants.FreshnessKindPresentNonce)
+		return session{}, status.Errorf(codes.InvalidArgument, "Freshness Kind %q differs from %s, the kind named at initiation", kind, constants.FreshnessKindPresentNonce)
 	}
 	if len(element) < constants.PresentNonceHandleMinimumOctets || len(element) > constants.PresentNonceHandleMaximumOctets {
-		return status.Errorf(codes.InvalidArgument, "the Handle has %d octets; a present-nonce Handle has %d to %d octets",
+		return session{}, status.Errorf(codes.InvalidArgument, "the Handle has %d octets; a present-nonce Handle has %d to %d octets",
 			len(element), constants.PresentNonceHandleMinimumOctets, constants.PresentNonceHandleMaximumOctets)
 	}
-	if _, err := a.sessions.consume(element, kind, target, credentialType, hint, workloadID, clientID); err != nil {
-		return status.Errorf(codes.InvalidArgument, "freshness: %v", err)
+	ss, err := a.sessions.consume(element, kind, target, credentialType, hint, workloadID, clientID)
+	if err != nil {
+		return session{}, status.Errorf(codes.InvalidArgument, "freshness: %v", err)
 	}
-	return nil
+	return ss, nil
 }
 
 func (a *Acquirer) profile(profile string) (string, error) {

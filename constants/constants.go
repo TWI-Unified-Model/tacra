@@ -120,7 +120,7 @@ const PresentNonceHandleIssuedOctets = 32
 
 // The names of the method and of the hash of the TACRA Binding (Binding
 // Credential Keys to Evidence), as a Credential Acquisition Mechanism carries
-// them: the freshness input of the Evidence holds SHA-512 of the binding
+// them: the user data of the Evidence holds SHA-512 of the binding
 // input.
 const (
 	BindingMethod = "binding-input"

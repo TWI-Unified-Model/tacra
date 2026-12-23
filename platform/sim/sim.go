@@ -196,9 +196,10 @@ func (s *Simulated) Measurement() []byte {
 }
 
 // GenerateEvidence implements platform.Plugin. The nonce of the token is the
-// binding value over the freshness element, the Target and the subject (the
-// CSR, or CEKpub). Claims carries, unsigned, what the Relying Party needs to
-// recompute the binding value, under the same keys as the hardware back-ends.
+// binding value over the freshness element, the Target, the subject (the CSR,
+// or CEKpub) and the list of acceptable algorithms. Claims carries, unsigned,
+// what the Relying Party needs to recompute the binding value, under the same
+// keys as the hardware back-ends.
 func (s *Simulated) GenerateEvidence(req platform.EvidenceRequest) (*platform.Evidence, error) {
 	if s == nil || s.attestationKey == nil {
 		return nil, platform.ErrNilPlugin
@@ -211,7 +212,7 @@ func (s *Simulated) GenerateEvidence(req platform.EvidenceRequest) (*platform.Ev
 	if err != nil {
 		return nil, err
 	}
-	bindingValue := platform.BindingValue(element, req.Target, subject)
+	bindingValue := platform.BindingValue(element, req.Target, subject, req.Ciphers)
 
 	token, err := s.sign(bindingValue[:])
 	if err != nil {

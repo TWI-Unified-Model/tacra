@@ -25,7 +25,7 @@
 //  1. The vTPM quotes PCRs 11 and 15 (WithPCRs names others) under the HCL
 //     attestation key, with the freshness element as the qualifying data.
 //  2. The binding value of TACRA, BindingValue(freshness element, Target,
-//     subject), is written to the vTPM NV index of the HCL user data.
+//     subject, ciphers), is written to the vTPM NV index of the HCL user data.
 //  3. The HCL report is read from its own NV index, and the HCL renews it on
 //     that read. Its variable data must name that user data, and the report
 //     data of the nested TD report must be SHA-256 of the variable data.

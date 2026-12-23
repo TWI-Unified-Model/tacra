@@ -10,7 +10,10 @@ replace github.com/TWI-Unified-Model/tacra/gen/go => ../gen/go
 
 replace github.com/TWI-Unified-Model/tacra/container => ../container
 
+replace github.com/TWI-Unified-Model/tacra/constants => ../constants
+
 require (
+	github.com/TWI-Unified-Model/tacra/constants v0.0.0-00010101000000-000000000000
 	github.com/TWI-Unified-Model/tacra/container v0.0.0-00010101000000-000000000000
 	github.com/TWI-Unified-Model/tacra/gen/go v0.0.0-00010101000000-000000000000
 	github.com/TWI-Unified-Model/tacra/platform v0.0.0-00010101000000-000000000000

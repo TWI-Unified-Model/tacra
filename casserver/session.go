@@ -23,6 +23,10 @@ type session struct {
 	workloadID     string
 	clientID       string
 	expires        time.Time
+	// ciphers is the list of acceptable algorithms that the Secret Vault
+	// answered at initiation, for a Target whose Secret Vault this Server
+	// does not read itself.
+	ciphers []string
 }
 
 // Refusals of the second call of an exchange.

@@ -10,12 +10,15 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 
+	"github.com/TWI-Unified-Model/tacra/constants"
 	"github.com/TWI-Unified-Model/tacra/container"
 	caapiv1 "github.com/TWI-Unified-Model/tacra/gen/go/caapi/v1"
 	"github.com/TWI-Unified-Model/tacra/platform"
@@ -72,18 +75,49 @@ func newTestCAI(t *testing.T, fake *fakeCAAPI) (*Client, *sim.Simulated) {
 	return c, p
 }
 
-// initiation answers Initiate-Credential-Acquisition with the given mode and
-// the Freshness Kind present-nonce.
-func initiation(mode Mode, signing SigningAlgorithm, encryption EncryptionAlgorithm) func(context.Context, *caapiv1.InitiateCredentialAcquistionRequest) (*caapiv1.InitiateCredentialAcquisitionResponse, error) {
+// limitedPlugin is a Platform Plug-in that supports some of the algorithms
+// of the simulated platform: for another algorithm its error is the one of a
+// plug-in that does not support the algorithm.
+type limitedPlugin struct {
+	platform.Plugin
+	cskAlgorithms []platform.SigningAlgorithm
+	cekAlgorithms []platform.EncryptionAlgorithm
+}
+
+func (p limitedPlugin) GenerateCSK(alg platform.SigningAlgorithm) (*platform.KeyPair, error) {
+	if !slices.Contains(p.cskAlgorithms, alg) {
+		return nil, fmt.Errorf("%w: %d", platform.ErrUnsupportedSigningAlgorithm, alg)
+	}
+	return p.Plugin.GenerateCSK(alg)
+}
+
+func (p limitedPlugin) GenerateCEK(alg platform.EncryptionAlgorithm) (*platform.KeyPair, error) {
+	if !slices.Contains(p.cekAlgorithms, alg) {
+		return nil, fmt.Errorf("%w: %d", platform.ErrUnsupportedEncryptionAlgorithm, alg)
+	}
+	return p.Plugin.GenerateCEK(alg)
+}
+
+// newLimitedCAI returns a CAI whose Platform Plug-in is the simulated
+// platform, limited to the given algorithms.
+func newLimitedCAI(t *testing.T, fake *fakeCAAPI, cskAlgorithms []platform.SigningAlgorithm, cekAlgorithms []platform.EncryptionAlgorithm) (*Client, *sim.Simulated) {
+	t.Helper()
+	p, err := sim.NewSimulated(sim.WithMeasurement(testMeasurement[:]))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := New(limitedPlugin{Plugin: p, cskAlgorithms: cskAlgorithms, cekAlgorithms: cekAlgorithms}, fake)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c, p
+}
+
+// initiation answers Initiate-Credential-Acquisition with the given mode, the
+// Freshness Kind present-nonce and the given list of acceptable algorithms.
+func initiation(mode Mode, ciphers ...string) func(context.Context, *caapiv1.InitiateCredentialAcquistionRequest) (*caapiv1.InitiateCredentialAcquisitionResponse, error) {
 	return func(context.Context, *caapiv1.InitiateCredentialAcquistionRequest) (*caapiv1.InitiateCredentialAcquisitionResponse, error) {
-		resp := &caapiv1.InitiateCredentialAcquisitionResponse{Mode: mode, FreshnessKind: FreshnessPresentNonce, FreshnessHandle: testHandle}
-		if signing != SigningAlgorithmUnspecified {
-			resp.SigningAlgorithm = new(signing)
-		}
-		if encryption != EncryptionAlgorithmUnspecified {
-			resp.EncryptionAlgorithm = new(encryption)
-		}
-		return resp, nil
+		return &caapiv1.InitiateCredentialAcquisitionResponse{Mode: mode, FreshnessKind: FreshnessPresentNonce, FreshnessHandle: testHandle, Ciphers: ciphers}, nil
 	}
 }
 
@@ -133,10 +167,16 @@ func seal(t *testing.T, in *caapiv1.RetrieveCredentialRequest, credential []byte
 }
 
 func TestAcquireCredentialRetrieve(t *testing.T) {
-	for _, algorithm := range []EncryptionAlgorithm{EncryptionAlgorithmECDHP256, EncryptionAlgorithmMLKEM768P256} {
-		t.Run(algorithm.String(), func(t *testing.T) {
+	for _, tt := range []struct {
+		name    string
+		ciphers []string
+	}{
+		{name: "a list of one algorithm", ciphers: []string{container.AcceptableDHKEMP256}},
+		{name: "a list of two algorithms", ciphers: []string{container.AcceptableMLKEM768P256, container.AcceptableDHKEMP256}},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
 			var p *sim.Simulated
-			fake := &fakeCAAPI{init: initiation(ModeRetrieve, SigningAlgorithmUnspecified, algorithm)}
+			fake := &fakeCAAPI{init: initiation(ModeRetrieve, tt.ciphers...)}
 			fake.retrieve = func(_ context.Context, in *caapiv1.RetrieveCredentialRequest) (*caapiv1.RetrieveCredentialResponse, error) {
 				if in.GetTarget() != testTarget || in.GetCredentialType() != CredentialTypeJWT || in.GetCredentialHint() != "hint" {
 					t.Fatalf("request names %q, %v, %q", in.GetTarget(), in.GetCredentialType(), in.GetCredentialHint())
@@ -144,12 +184,12 @@ func TestAcquireCredentialRetrieve(t *testing.T) {
 				if in.GetFreshnessKind() != FreshnessPresentNonce || !bytes.Equal(in.GetFreshnessElement(), testHandle) {
 					t.Fatal("the request does not carry the Freshness Kind and the Handle as the freshness element")
 				}
-				if in.GetEvidenceProfile() != sim.MediaTypePSAToken || in.GetEncryptionAlgorithm() != algorithm {
-					t.Fatalf("Evidence media type %q, CEK algorithm %v", in.GetEvidenceProfile(), in.GetEncryptionAlgorithm())
+				if in.GetEvidenceProfile() != sim.MediaTypePSAToken {
+					t.Fatalf("Evidence media type %q", in.GetEvidenceProfile())
 				}
-				expected := platform.BindingValue(testHandle, testTarget, in.GetCekPub())
+				expected := platform.BindingValue(testHandle, testTarget, in.GetCekPub(), tt.ciphers)
 				if !bytes.Equal(boundNonce(t, p, in.GetEvidence()), expected[:]) {
-					t.Fatal("the Evidence does not bind the Handle, the Target and CEKpub of the request")
+					t.Fatal("the Evidence does not bind the Handle, the Target, CEKpub of the request and the list of acceptable algorithms")
 				}
 				return &caapiv1.RetrieveCredentialResponse{WrappedCredential: seal(t, in, []byte("header.payload.signature"), nil)}, nil
 			}
@@ -170,25 +210,24 @@ func TestAcquireCredentialRetrieve(t *testing.T) {
 func TestAcquireCredentialRetrieveRefusals(t *testing.T) {
 	exportable := true
 	for _, tt := range []struct {
-		name      string
-		algorithm EncryptionAlgorithm
-		answer    func(*testing.T, *caapiv1.RetrieveCredentialRequest) []byte
-		expected  error
+		name     string
+		answer   func(*testing.T, *caapiv1.RetrieveCredentialRequest) []byte
+		expected error
 	}{
 		{
-			name: "a container for another Target", algorithm: EncryptionAlgorithmECDHP256, expected: ErrUnwrap,
+			name: "a container for another Target", expected: ErrUnwrap,
 			answer: func(t *testing.T, in *caapiv1.RetrieveCredentialRequest) []byte {
 				return seal(t, in, []byte("secret"), func(aad *container.AAD, _ *container.Content) { aad.Target = container.B64("https://other.example") })
 			},
 		},
 		{
-			name: "a container for another freshness element", algorithm: EncryptionAlgorithmECDHP256, expected: ErrUnwrap,
+			name: "a container for another freshness element", expected: ErrUnwrap,
 			answer: func(t *testing.T, in *caapiv1.RetrieveCredentialRequest) []byte {
 				return seal(t, in, []byte("secret"), func(aad *container.AAD, _ *container.Content) { aad.Handle = bytes.Repeat([]byte{0x01}, 32) })
 			},
 		},
 		{
-			name: "an item that may leave the TEE", algorithm: EncryptionAlgorithmECDHP256, expected: ErrUnwrap,
+			name: "an item that may leave the TEE", expected: ErrUnwrap,
 			answer: func(t *testing.T, in *caapiv1.RetrieveCredentialRequest) []byte {
 				return seal(t, in, []byte("secret"), func(_ *container.AAD, content *container.Content) {
 					content.CredentialItems[0].Exportable = &exportable
@@ -196,7 +235,7 @@ func TestAcquireCredentialRetrieveRefusals(t *testing.T) {
 			},
 		},
 		{
-			name: "a validity longer than the CAI accepts", algorithm: EncryptionAlgorithmECDHP256, expected: ErrUnwrap,
+			name: "a validity longer than the CAI accepts", expected: ErrUnwrap,
 			answer: func(t *testing.T, in *caapiv1.RetrieveCredentialRequest) []byte {
 				return seal(t, in, []byte("secret"), func(_ *container.AAD, content *container.Content) {
 					content.Metadata["validity_seconds"] = MaxValiditySeconds + 1
@@ -204,28 +243,22 @@ func TestAcquireCredentialRetrieveRefusals(t *testing.T) {
 			},
 		},
 		{
-			name: "no item", algorithm: EncryptionAlgorithmECDHP256, expected: ErrEmptyCredential,
+			name: "no item", expected: ErrEmptyCredential,
 			answer: func(t *testing.T, in *caapiv1.RetrieveCredentialRequest) []byte {
 				return seal(t, in, nil, func(_ *container.AAD, content *container.Content) { content.CredentialItems = nil })
 			},
 		},
 		{
-			name: "octets that are not a valid container", algorithm: EncryptionAlgorithmECDHP256, expected: ErrUnwrap,
+			name: "octets that are not a valid container", expected: ErrUnwrap,
 			answer: func(*testing.T, *caapiv1.RetrieveCredentialRequest) []byte { return []byte("not a container") },
 		},
 		{
-			name: "no container", algorithm: EncryptionAlgorithmECDHP256, expected: ErrEmptyCredential,
+			name: "no container", expected: ErrEmptyCredential,
 			answer: func(*testing.T, *caapiv1.RetrieveCredentialRequest) []byte { return nil },
-		},
-		{
-			name: "an RSA CEK, which opens no hpke-base container", algorithm: EncryptionAlgorithmRSA2048, expected: ErrUnwrap,
-			answer: func(*testing.T, *caapiv1.RetrieveCredentialRequest) []byte {
-				return []byte(`{"container":"hpke-base"}`)
-			},
 		},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			fake := &fakeCAAPI{init: initiation(ModeRetrieve, SigningAlgorithmUnspecified, tt.algorithm)}
+			fake := &fakeCAAPI{init: initiation(ModeRetrieve, container.AcceptableDHKEMP256)}
 			fake.retrieve = func(_ context.Context, in *caapiv1.RetrieveCredentialRequest) (*caapiv1.RetrieveCredentialResponse, error) {
 				return &caapiv1.RetrieveCredentialResponse{WrappedCredential: tt.answer(t, in)}, nil
 			}
@@ -248,7 +281,7 @@ func TestAcquireCredentialEnroll(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var p *sim.Simulated
 			var requested *x509.CertificateRequest
-			fake := &fakeCAAPI{init: initiation(ModeEnroll, SigningAlgorithmECDSAP256, EncryptionAlgorithmUnspecified)}
+			fake := &fakeCAAPI{init: initiation(ModeEnroll, constants.CSKAlgorithmECDSAP256)}
 			fake.enroll = func(_ context.Context, in *caapiv1.EnrollCredentialRequest) (*caapiv1.EnrollCredentialResponse, error) {
 				csr, err := x509.ParseCertificateRequest(in.GetCsr())
 				if err != nil {
@@ -261,12 +294,12 @@ func TestAcquireCredentialEnroll(t *testing.T) {
 				if in.GetFreshnessKind() != FreshnessPresentNonce || !bytes.Equal(in.GetFreshnessElement(), testHandle) || in.GetEvidenceProfile() != sim.MediaTypePSAToken {
 					t.Fatal("the request does not carry the Freshness Kind, the freshness element and the media type of the Evidence")
 				}
-				if in.GetSigningAlgorithm() != SigningAlgorithmECDSAP256 || in.GetCredentialHint() != tt.hint {
-					t.Fatalf("CSK algorithm %v, Credential Hint %q", in.GetSigningAlgorithm(), in.GetCredentialHint())
+				if in.GetCredentialHint() != tt.hint {
+					t.Fatalf("Credential Hint %q", in.GetCredentialHint())
 				}
-				expected := platform.BindingValue(testHandle, testTarget, in.GetCsr())
+				expected := platform.BindingValue(testHandle, testTarget, in.GetCsr(), []string{constants.CSKAlgorithmECDSAP256})
 				if !bytes.Equal(boundNonce(t, p, in.GetEvidence()), expected[:]) {
-					t.Fatal("the Evidence does not bind the Handle, the Target and the CSR of the request")
+					t.Fatal("the Evidence does not bind the Handle, the Target, the CSR of the request and the list of acceptable algorithms")
 				}
 				return &caapiv1.EnrollCredentialResponse{PlaintextCredential: []byte(testCertificate)}, nil
 			}
@@ -299,56 +332,150 @@ func TestAcquireCredentialEnroll(t *testing.T) {
 	}
 }
 
-// TestAcquireCredentialEnrollP384 checks that a CSK algorithm of ECDSA P-384
-// reaches the plug-in, and that the CSR carries a P-384 key, signed over
-// SHA-384.
-func TestAcquireCredentialEnrollP384(t *testing.T) {
-	var requested *x509.CertificateRequest
-	fake := &fakeCAAPI{init: initiation(ModeEnroll, SigningAlgorithmECDSAP384, EncryptionAlgorithmUnspecified)}
-	fake.enroll = func(_ context.Context, in *caapiv1.EnrollCredentialRequest) (*caapiv1.EnrollCredentialResponse, error) {
-		csr, err := x509.ParseCertificateRequest(in.GetCsr())
-		if err != nil {
-			t.Fatal(err)
-		}
-		requested = csr
-		if in.GetSigningAlgorithm() != SigningAlgorithmECDSAP384 {
-			t.Fatalf("CSK algorithm %v, expected %v", in.GetSigningAlgorithm(), SigningAlgorithmECDSAP384)
-		}
-		return &caapiv1.EnrollCredentialResponse{PlaintextCredential: []byte(testCertificate)}, nil
-	}
-	c, _ := newTestCAI(t, fake)
-	if _, err := c.AcquireCredential(context.Background(), testTarget, CredentialTypeX509, ""); err != nil {
-		t.Fatal(err)
-	}
-	key, ok := requested.PublicKey.(*ecdsa.PublicKey)
-	if !ok || key.Curve != elliptic.P384() {
-		t.Fatalf("CSR key %T, expected ECDSA P-384", requested.PublicKey)
-	}
-	if requested.SignatureAlgorithm != x509.ECDSAWithSHA384 {
-		t.Fatalf("CSR signature %v, expected %v", requested.SignatureAlgorithm, x509.ECDSAWithSHA384)
+// The CAI generates the CSK for the first algorithm of the list that the
+// Platform Plug-in supports, and the Evidence binds the list as the CAS
+// returned it.
+func TestAcquireCredentialEnrollChoosesTheFirstSupportedAlgorithm(t *testing.T) {
+	p256, p384 := constants.CSKAlgorithmECDSAP256, constants.CSKAlgorithmECDSAP384
+	both := []platform.SigningAlgorithm{platform.SigningAlgorithmECDSAP256, platform.SigningAlgorithmECDSAP384}
+	for _, tt := range []struct {
+		name      string
+		ciphers   []string
+		supported []platform.SigningAlgorithm
+		curve     elliptic.Curve
+		signature x509.SignatureAlgorithm
+	}{
+		{name: "the first algorithm of the list", ciphers: []string{p384, p256}, supported: both, curve: elliptic.P384(), signature: x509.ECDSAWithSHA384},
+		{name: "the same algorithms in the other order", ciphers: []string{p256, p384}, supported: both, curve: elliptic.P256(), signature: x509.ECDSAWithSHA256},
+		{name: "a name that the CAI does not know comes first", ciphers: []string{"a name that the CAI does not know", p384, p256}, supported: both,
+			curve: elliptic.P384(), signature: x509.ECDSAWithSHA384},
+		{name: "an algorithm that the Platform Plug-in does not support comes first", ciphers: []string{p384, p256},
+			supported: []platform.SigningAlgorithm{platform.SigningAlgorithmECDSAP256}, curve: elliptic.P256(), signature: x509.ECDSAWithSHA256},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			var p *sim.Simulated
+			var requested *x509.CertificateRequest
+			fake := &fakeCAAPI{init: initiation(ModeEnroll, tt.ciphers...)}
+			fake.enroll = func(_ context.Context, in *caapiv1.EnrollCredentialRequest) (*caapiv1.EnrollCredentialResponse, error) {
+				csr, err := x509.ParseCertificateRequest(in.GetCsr())
+				if err != nil {
+					t.Fatal(err)
+				}
+				requested = csr
+				expected := platform.BindingValue(testHandle, testTarget, in.GetCsr(), tt.ciphers)
+				if !bytes.Equal(boundNonce(t, p, in.GetEvidence()), expected[:]) {
+					t.Fatal("the Evidence does not bind the list of acceptable algorithms as the CAS returned it")
+				}
+				return &caapiv1.EnrollCredentialResponse{PlaintextCredential: []byte(testCertificate)}, nil
+			}
+			var c *Client
+			c, p = newLimitedCAI(t, fake, tt.supported, nil)
+			if _, err := c.AcquireCredential(context.Background(), testTarget, CredentialTypeX509, ""); err != nil {
+				t.Fatal(err)
+			}
+			key, ok := requested.PublicKey.(*ecdsa.PublicKey)
+			if !ok || key.Curve != tt.curve {
+				t.Fatalf("CSR key %T, expected ECDSA %s", requested.PublicKey, tt.curve.Params().Name)
+			}
+			if requested.SignatureAlgorithm != tt.signature {
+				t.Fatalf("CSR signature %v, expected %v", requested.SignatureAlgorithm, tt.signature)
+			}
+		})
 	}
 }
 
-func TestAcquireCredentialModeAndAlgorithms(t *testing.T) {
+// The CAI generates the CEK for the first algorithm of the list that the
+// Platform Plug-in supports, and the Evidence binds the list as the CAS
+// returned it.
+func TestAcquireCredentialRetrieveChoosesTheFirstSupportedAlgorithm(t *testing.T) {
+	hybrid, p256 := container.AcceptableMLKEM768P256, container.AcceptableDHKEMP256
+	both := []platform.EncryptionAlgorithm{platform.EncryptionAlgorithmMLKEM768P256, platform.EncryptionAlgorithmECDHP256}
 	for _, tt := range []struct {
-		name       string
-		mode       Mode
-		signing    SigningAlgorithm
-		encryption EncryptionAlgorithm
-		expected   error
+		name      string
+		ciphers   []string
+		supported []platform.EncryptionAlgorithm
+		suite     container.Suite
 	}{
-		{name: "Retrieval with a CSK algorithm", mode: ModeRetrieve, signing: SigningAlgorithmECDSAP256, encryption: EncryptionAlgorithmECDHP256, expected: ErrUnexpectedSigningAlgorithm},
-		{name: "Retrieval without a CEK algorithm", mode: ModeRetrieve, expected: ErrMissingEncryptionAlgorithm},
-		{name: "Enrollment with a CEK algorithm", mode: ModeEnroll, signing: SigningAlgorithmECDSAP256, encryption: EncryptionAlgorithmECDHP256, expected: ErrUnexpectedEncryptionAlgorithm},
-		{name: "Enrollment without a CSK algorithm", mode: ModeEnroll, expected: ErrMissingSigningAlgorithm},
-		{name: "no mode", mode: ModeUnspecified, expected: ErrUnsupportedMode},
+		{name: "the first algorithm of the list", ciphers: []string{hybrid, p256}, supported: both, suite: container.SuiteMLKEM768P256},
+		{name: "the same algorithms in the other order", ciphers: []string{p256, hybrid}, supported: both, suite: container.SuiteDHKEMP256},
+		{name: "a name that the CAI does not know comes first", ciphers: []string{"a name that the CAI does not know", hybrid, p256}, supported: both,
+			suite: container.SuiteMLKEM768P256},
+		{name: "an algorithm that the Platform Plug-in does not support comes first", ciphers: []string{hybrid, p256},
+			supported: []platform.EncryptionAlgorithm{platform.EncryptionAlgorithmECDHP256}, suite: container.SuiteDHKEMP256},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			c, _ := newTestCAI(t, &fakeCAAPI{init: initiation(tt.mode, tt.signing, tt.encryption)})
+			var p *sim.Simulated
+			fake := &fakeCAAPI{init: initiation(ModeRetrieve, tt.ciphers...)}
+			fake.retrieve = func(_ context.Context, in *caapiv1.RetrieveCredentialRequest) (*caapiv1.RetrieveCredentialResponse, error) {
+				suite, err := container.SuiteOfCEKPub(in.GetCekPub())
+				if err != nil {
+					t.Fatal(err)
+				}
+				if suite != tt.suite {
+					t.Fatalf("CEKpub is of the suite %s, expected %s", suite.KEM, tt.suite.KEM)
+				}
+				expected := platform.BindingValue(testHandle, testTarget, in.GetCekPub(), tt.ciphers)
+				if !bytes.Equal(boundNonce(t, p, in.GetEvidence()), expected[:]) {
+					t.Fatal("the Evidence does not bind the list of acceptable algorithms as the CAS returned it")
+				}
+				return &caapiv1.RetrieveCredentialResponse{WrappedCredential: seal(t, in, []byte("secret"), nil)}, nil
+			}
+			var c *Client
+			c, p = newLimitedCAI(t, fake, nil, tt.supported)
+			cred, err := c.AcquireCredential(context.Background(), testTarget, CredentialTypeAPIKey, "")
+			if err != nil || string(cred.Document) != "secret" {
+				t.Fatalf("credential %+v, %v", cred, err)
+			}
+		})
+	}
+}
+
+// The CAI does not continue an exchange whose list does not name any
+// algorithm that the Platform Plug-in supports.
+func TestAcquireCredentialWithoutASupportedAlgorithm(t *testing.T) {
+	for _, tt := range []struct {
+		name         string
+		mode         Mode
+		ciphers      []string
+		supportedCSK []platform.SigningAlgorithm
+		supportedCEK []platform.EncryptionAlgorithm
+		expected     error
+	}{
+		{name: "Enrollment with an empty list", mode: ModeEnroll, expected: ErrMissingCiphers},
+		{name: "Retrieval with an empty list", mode: ModeRetrieve, expected: ErrMissingCiphers},
+		{name: "Enrollment with a name that the CAI does not know", mode: ModeEnroll, ciphers: []string{"a name that the CAI does not know"},
+			supportedCSK: []platform.SigningAlgorithm{platform.SigningAlgorithmECDSAP256}, expected: ErrUnsupportedCiphers},
+		{name: "Enrollment with the CEK algorithms", mode: ModeEnroll, ciphers: []string{container.AcceptableMLKEM768P256, container.AcceptableDHKEMP256},
+			supportedCSK: []platform.SigningAlgorithm{platform.SigningAlgorithmECDSAP256}, expected: ErrUnsupportedCiphers},
+		{name: "Retrieval with the CSK algorithms", mode: ModeRetrieve, ciphers: []string{constants.CSKAlgorithmECDSAP256, constants.CSKAlgorithmECDSAP384},
+			supportedCEK: []platform.EncryptionAlgorithm{platform.EncryptionAlgorithmECDHP256}, expected: ErrUnsupportedCiphers},
+		{name: "Enrollment with an algorithm that the Platform Plug-in does not support", mode: ModeEnroll, ciphers: []string{constants.CSKAlgorithmECDSAP384},
+			supportedCSK: []platform.SigningAlgorithm{platform.SigningAlgorithmECDSAP256}, expected: ErrUnsupportedCiphers},
+		{name: "Retrieval with an algorithm that the Platform Plug-in does not support", mode: ModeRetrieve, ciphers: []string{container.AcceptableMLKEM768P256},
+			supportedCEK: []platform.EncryptionAlgorithm{platform.EncryptionAlgorithmECDHP256}, expected: ErrUnsupportedCiphers},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			fake := &fakeCAAPI{init: initiation(tt.mode, tt.ciphers...)}
+			fake.enroll = func(context.Context, *caapiv1.EnrollCredentialRequest) (*caapiv1.EnrollCredentialResponse, error) {
+				t.Fatal("the CAI continued the exchange with Enroll-Credential")
+				return nil, nil
+			}
+			fake.retrieve = func(context.Context, *caapiv1.RetrieveCredentialRequest) (*caapiv1.RetrieveCredentialResponse, error) {
+				t.Fatal("the CAI continued the exchange with Retrieve-Credential")
+				return nil, nil
+			}
+			c, _ := newLimitedCAI(t, fake, tt.supportedCSK, tt.supportedCEK)
 			if _, err := c.AcquireCredential(context.Background(), testTarget, CredentialTypeX509, ""); !errors.Is(err, tt.expected) {
 				t.Fatalf("got %v, expected %v", err, tt.expected)
 			}
 		})
+	}
+}
+
+func TestAcquireCredentialWithoutAMode(t *testing.T) {
+	c, _ := newTestCAI(t, &fakeCAAPI{init: initiation(ModeUnspecified, constants.CSKAlgorithmECDSAP256)})
+	if _, err := c.AcquireCredential(context.Background(), testTarget, CredentialTypeX509, ""); !errors.Is(err, ErrUnsupportedMode) {
+		t.Fatalf("got %v, expected %v", err, ErrUnsupportedMode)
 	}
 }
 
@@ -421,13 +548,13 @@ func TestAcquireCredentialFreshness(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			var p *sim.Simulated
 			fake := &fakeCAAPI{init: func(context.Context, *caapiv1.InitiateCredentialAcquistionRequest) (*caapiv1.InitiateCredentialAcquisitionResponse, error) {
-				return &caapiv1.InitiateCredentialAcquisitionResponse{Mode: ModeRetrieve, FreshnessKind: tt.kind, FreshnessHandle: tt.handle, EncryptionAlgorithm: new(EncryptionAlgorithmECDHP256)}, nil
+				return &caapiv1.InitiateCredentialAcquisitionResponse{Mode: ModeRetrieve, FreshnessKind: tt.kind, FreshnessHandle: tt.handle, Ciphers: []string{container.AcceptableDHKEMP256}}, nil
 			}}
 			fake.retrieve = func(_ context.Context, in *caapiv1.RetrieveCredentialRequest) (*caapiv1.RetrieveCredentialResponse, error) {
 				if in.GetFreshnessKind() != tt.kind || !tt.element(p, in) {
 					t.Fatalf("the request carries the Freshness Kind %v and a freshness element of %d octets", in.GetFreshnessKind(), len(in.GetFreshnessElement()))
 				}
-				expected := platform.BindingValue(in.GetFreshnessElement(), testTarget, in.GetCekPub())
+				expected := platform.BindingValue(in.GetFreshnessElement(), testTarget, in.GetCekPub(), []string{container.AcceptableDHKEMP256})
 				if !bytes.Equal(boundNonce(t, p, in.GetEvidence()), expected[:]) {
 					t.Fatal("the Evidence does not bind the freshness element that the request carries")
 				}

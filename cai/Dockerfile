@@ -4,6 +4,7 @@ FROM golang:1.26-alpine AS builder
 
 WORKDIR /src
 COPY cai/ cai/
+COPY constants/ constants/
 COPY container/ container/
 COPY platform/ platform/
 COPY gen/go/ gen/go/

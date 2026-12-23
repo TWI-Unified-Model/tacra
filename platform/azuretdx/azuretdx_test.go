@@ -31,6 +31,9 @@ var (
 	testEpoch  = bytes.Repeat([]byte{0xe7}, 32)
 	testNonce  = bytes.Repeat([]byte{0x42}, 32)
 	testTarget = "spiffe://example.org/workload"
+	// testCiphers stands for a list of acceptable algorithms: the plug-in
+	// binds the names and does not read them.
+	testCiphers = []string{"the first algorithm", "the second algorithm"}
 )
 
 func testClock() time.Time {
@@ -164,6 +167,7 @@ func enrollmentRequest(t *testing.T, handle []byte) (platform.EvidenceRequest, [
 		CSR:             csr,
 		BoundKeyUse:     platform.BoundKeyUseSign,
 		Target:          testTarget,
+		Ciphers:         testCiphers,
 	}, csr
 }
 
@@ -249,9 +253,9 @@ func TestEvidenceCarriesTheBinding(t *testing.T) {
 		t.Errorf("media type %q, expected %q", evidence.MediaType, MediaType)
 	}
 
-	bindingValue := platform.BindingValue(testNonce, testTarget, csr)
+	bindingValue := platform.BindingValue(testNonce, testTarget, csr, testCiphers)
 	if !bytes.Equal(mock.userData, bindingValue[:]) {
-		t.Error("the HCL user data is not BindingValue(Freshness Handle, Target, CSR)")
+		t.Error("the HCL user data is not BindingValue(Freshness Handle, Target, CSR, ciphers)")
 	}
 	if !bytes.Equal(mock.tdReport, mock.report.tdReport) {
 		t.Error("IMDS was not given the TD report nested in the HCL report")
@@ -314,12 +318,12 @@ func TestEvidenceAllFreshnessKinds(t *testing.T) {
 	} {
 		p, mock := newMockAzureTDX(t)
 		req := platform.EvidenceRequest{FreshnessKind: c.kind, FreshnessHandle: c.handle, Target: testTarget,
-			BoundKey: cek.Public(), BoundKeyUse: platform.BoundKeyUseEncrypt}
+			BoundKey: cek.Public(), BoundKeyUse: platform.BoundKeyUseEncrypt, Ciphers: testCiphers}
 		evidence, err := p.GenerateEvidence(req)
 		if err != nil {
 			t.Fatalf("kind %d: %v", c.kind, err)
 		}
-		expected := platform.BindingValue(c.expected, testTarget, spki)
+		expected := platform.BindingValue(c.expected, testTarget, spki, testCiphers)
 		if !bytes.Equal(decodeEvidence(t, evidence.Token).userData, expected[:]) {
 			t.Errorf("kind %d: user_data is not the binding value", c.kind)
 		}
@@ -451,7 +455,7 @@ func TestReportDataMismatchIsRefused(t *testing.T) {
 	// The binding value of the request below: a stale report is not what is
 	// tested here, so the HCL report must name it.
 	req, csr := enrollmentRequest(t, testNonce)
-	bindingValue := platform.BindingValue(testNonce, testTarget, csr)
+	bindingValue := platform.BindingValue(testNonce, testTarget, csr, testCiphers)
 	otherReportData := bytes.Repeat([]byte{testOtherUserDataOctet}, tdReportDataSize)
 
 	p, mock := newMockAzureTDX(t)

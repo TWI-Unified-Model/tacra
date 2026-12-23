@@ -32,29 +32,6 @@ enum FreshnessKind {
     FRESHNESS_KIND_PRESENT_EPOCH = 5;
 }
 
-// SigningAlgorithm is the CSK algorithm the Attester must generate for
-// Enrollment. Present on InitiateCredentialAcquisitionResponse when mode
-// is enroll; echoed on EnrollCredentialRequest. Absent for retrieve.
-enum SigningAlgorithm {
-    SIGNING_ALGORITHM_UNSPECIFIED = 0;
-    SIGNING_ALGORITHM_ECDSA_P256 = 1;
-    SIGNING_ALGORITHM_RSA_2048 = 2;
-    // ECDSA P-384; the CSR is signed over SHA-384.
-    SIGNING_ALGORITHM_ECDSA_P384 = 3;
-}
-
-// EncryptionAlgorithm is the CEK algorithm the Attester must generate for
-// Retrieval. Present on InitiateCredentialAcquisitionResponse when mode
-// is retrieve; echoed on RetrieveCredentialRequest. Absent for enroll.
-enum EncryptionAlgorithm {
-    ENCRYPTION_ALGORITHM_UNSPECIFIED = 0;
-    ENCRYPTION_ALGORITHM_ECDH_P256 = 1;
-    ENCRYPTION_ALGORITHM_RSA_2048 = 2;
-    // The hybrid KEM of the hpke-base container. CEKpub is the 1249-octet
-    // MLKEM768-P256 encapsulation key itself, not a SubjectPublicKeyInfo.
-    ENCRYPTION_ALGORITHM_MLKEM768_P256 = 3;
-}
-
 enum CredentialType {
     CREDENTIAL_TYPE_UNSPECIFIED = 0;
 
@@ -93,11 +70,8 @@ message InitiateCredentialAcquisitionResponse {
     // freshness_kind is present-nonce or present-epoch.
     optional bytes freshness_handle = 3;
 
-    // CSK algorithm for Enrollment. Present when mode is enroll.
-    optional SigningAlgorithm signing_algorithm = 4;
-
-    // CEK algorithm for Retrieval. Present when mode is retrieve.
-    optional EncryptionAlgorithm encryption_algorithm = 5;
+    reserved 4, 5;
+    reserved "signing_algorithm", "encryption_algorithm";
 
     // The list of acceptable algorithms, in the decreasing order of
     // preference: CSK algorithms when mode is enroll, CEK algorithms when
@@ -120,8 +94,8 @@ message EnrollCredentialRequest {
     // CSR for CSKpub
     bytes csr = 5;
 
-    // CSK algorithm from Initiate-Credential-Acquisition.
-    optional SigningAlgorithm signing_algorithm = 6;
+    reserved 6;
+    reserved "signing_algorithm";
 
     // Freshness Kind from Initiate-Credential-Acquisition.
     FreshnessKind freshness_kind = 7;
@@ -154,8 +128,8 @@ message RetrieveCredentialRequest {
     // Workload Evidence including CEKpub
     bytes evidence = 4;
 
-    // CEK algorithm from Initiate-Credential-Acquisition.
-    optional EncryptionAlgorithm encryption_algorithm = 5;
+    reserved 5;
+    reserved "encryption_algorithm";
 
     // Freshness Kind from Initiate-Credential-Acquisition.
     FreshnessKind freshness_kind = 6;
@@ -167,9 +141,9 @@ message RetrieveCredentialRequest {
     optional string evidence_profile = 8;
 
     // CEKpub: the DER SubjectPublicKeyInfo of the key, or, for
-    // ENCRYPTION_ALGORITHM_MLKEM768_P256, the encapsulation key itself. The
-    // Evidence carries only the binding value over CEKpub, so the Secret
-    // Vault receives the key here.
+    // MLKEM768-P256, the encapsulation key itself. The Evidence carries only
+    // the binding value over CEKpub, so the Secret Vault receives the key
+    // here.
     bytes cek_pub = 9;
 }
 
