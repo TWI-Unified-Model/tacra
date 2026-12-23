@@ -14,24 +14,25 @@ sequenceDiagram
         CAS-->>CAI: Error
         CAI-->>A: Error
     else Success
-        CAS-->>CAI: Mode, Freshness Kind,<br/>Freshness Handle (present-* only),<br/>Signing Algorithm (enroll) or<br/>Encryption Algorithm (retrieve)
+        CAS-->>CAI: Mode, Freshness Kind,<br/>Freshness Handle (present-* only),<br/>list of acceptable algorithms
+        note over CAI, PL: The exchange does not continue when the<br/>Platform Plug-In does not support any<br/>algorithm of the list
         alt Mode is Enroll
             note over CAI, CAS: Enroll-Credential Flow
-            CAI->>PL: GenerateCSK(Signing Algorithm)
+            CAI->>PL: GenerateCSK(first algorithm of the list<br/>that the Platform Plug-In supports)
             PL-->>CAI: CSKpub, CSKpri
             CAI->>CAI: Generate CSR from CSKpri
-            CAI->>PL: Generate Evidence<br/>(Target, CSR, Freshness Kind,<br/>Freshness Handle if present-*)
-            PL-->>CAI: Evidence with TACRA Binding<br/>(freshness, Target, CSR)
-            CAI->>CAS: Enroll-Credential<br/>(Target, Credential Type, Credential Hint,<br/>Evidence, CSR, Signing Algorithm)
+            CAI->>PL: Generate Evidence<br/>(Target, CSR, Freshness Kind,<br/>Freshness Handle if present-*,<br/>list of acceptable algorithms)
+            PL-->>CAI: Evidence with TACRA Binding<br/>(freshness, Target, CSR,<br/>list of acceptable algorithms)
+            CAI->>CAS: Enroll-Credential<br/>(Target, Credential Type, Credential Hint,<br/>Evidence, CSR)
             CAS-->>CAI: Plaintext enrolled credential
             CAI-->>A: Credential and CSKpri
         else Mode is Retrieve
             note over CAI, CAS: Retrieve-Credential Flow
-            CAI->>PL: GenerateCEK(Encryption Algorithm)
+            CAI->>PL: GenerateCEK(first algorithm of the list<br/>that the Platform Plug-In supports)
             PL-->>CAI: CEKpub, CEKpri
-            CAI->>PL: Generate Evidence<br/>(Target, CEKpub, Freshness Kind,<br/>Freshness Handle if present-*)
-            PL-->>CAI: Evidence with TACRA Binding<br/>(freshness, Target, CEKpub)
-            CAI->>CAS: Retrieve-Credential<br/>(Target, Credential Type, Credential Hint,<br/>Evidence, Encryption Algorithm)
+            CAI->>PL: Generate Evidence<br/>(Target, CEKpub, Freshness Kind,<br/>Freshness Handle if present-*,<br/>list of acceptable algorithms)
+            PL-->>CAI: Evidence with TACRA Binding<br/>(freshness, Target, CEKpub,<br/>list of acceptable algorithms)
+            CAI->>CAS: Retrieve-Credential<br/>(Target, Credential Type, Credential Hint,<br/>Evidence)
             CAS-->>CAI: Credential wrapped to CEKpub
             CAI->>CAI: Unwrap with CEKpri
             CAI-->>A: Credential
