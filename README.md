@@ -1,6 +1,6 @@
-# TACRA - Proof of Concept
+# TACRA - Core Engine
 
-Trustworthy Acquisition of Credentials using Remote Attestation Proof-of-Concept
+Trustworthy Acquisition of Credentials using Remote Attestation - Core Engine
 
 ## Quick Start
 
@@ -24,7 +24,7 @@ export DEPLOY_CONFIG_DIR="$PWD/deploy/config/local"
 
 | Topic | Description | Link |
 |-------|-------------|------|
-| **Understand TACRA** | This PoC implements the Trustworthy Credential Acquisition using Remote Attestion (TACRA) architecture | [TACRA Informational Draft](https://github.com/TheBankster/rats-tacra/) |
+| **Understand TACRA** | This repository implements the Trustworthy Credential Acquisition using Remote Attestion (TACRA) architecture | [TACRA Informational Draft](https://github.com/TheBankster/rats-tacra/) |
 | **Installation Prerequisites** | Install Go compiler, Protobuf compiler (protoc), and build tools required to compile TACRA schemas from source. **Start here** if setting up a new development environment. | [readme_install_prereq.md](readme_install_prereq.md) |
 | **Docker Build & Deployment** | Build Docker images from source for all TWI stack components (globalsign-est, hashicorp-vault, spiffe-spire, step-ca, veraison-services) and deploy them locally or to remote hosts. Covers `components.sh` usage, configuration management, component-specific Dockerfiles, and the `init-local-est-config.sh` script for local development setup. | [readme_docker_build_deploy.md](readme_docker_build_deploy.md) |
 | **Demonstration in Simulation** | Both steps of the demonstration on one computer, in Docker, without confidential hardware: the Client acquires an X.509 certificate and a JWT through SPIRE, then through EST, and authenticates with both to the Server. One command builds, starts, runs and removes it. | [readme_demo_simulation.md](readme_demo_simulation.md) |
@@ -41,7 +41,7 @@ export DEPLOY_CONFIG_DIR="$PWD/deploy/config/local"
 ├── cai                         # Credential Acquisition Interface (CAI) implementation
 │   └── cmd/sidecar/            # CAI Sidecar implementation
 ├── casserver/                  # The CAS Server Plug-in: what a CAS Server does with a request, as one library
-├── client/                     # PoC Client
+├── client/                     # Simple test Client
 ├── constants/                  # Constants of TACRA that every implementation imports
 ├── container/                  # The hpke-base container that carries a released credential
 ├── deploy/
