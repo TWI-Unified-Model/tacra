@@ -391,8 +391,13 @@ type InitiateCredentialAcquisitionResponse struct {
 	SigningAlgorithm *SigningAlgorithm `protobuf:"varint,4,opt,name=signing_algorithm,json=signingAlgorithm,proto3,enum=caapi.v1.SigningAlgorithm,oneof" json:"signing_algorithm,omitempty"`
 	// CEK algorithm for Retrieval. Present when mode is retrieve.
 	EncryptionAlgorithm *EncryptionAlgorithm `protobuf:"varint,5,opt,name=encryption_algorithm,json=encryptionAlgorithm,proto3,enum=caapi.v1.EncryptionAlgorithm,oneof" json:"encryption_algorithm,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// The list of acceptable algorithms, in the decreasing order of
+	// preference: CSK algorithms when mode is enroll, CEK algorithms when
+	// mode is retrieve. The constants module names the CSK algorithms, and
+	// the container module names the CEK algorithms.
+	Ciphers       []string `protobuf:"bytes,6,rep,name=ciphers,proto3" json:"ciphers,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *InitiateCredentialAcquisitionResponse) Reset() {
@@ -458,6 +463,13 @@ func (x *InitiateCredentialAcquisitionResponse) GetEncryptionAlgorithm() Encrypt
 		return *x.EncryptionAlgorithm
 	}
 	return EncryptionAlgorithm_ENCRYPTION_ALGORITHM_UNSPECIFIED
+}
+
+func (x *InitiateCredentialAcquisitionResponse) GetCiphers() []string {
+	if x != nil {
+		return x.Ciphers
+	}
+	return nil
 }
 
 type EnrollCredentialRequest struct {
@@ -795,13 +807,14 @@ const file_caapi_v1_caapi_proto_rawDesc = "" +
 	"#InitiateCredentialAcquistionRequest\x12\x16\n" +
 	"\x06target\x18\x01 \x01(\tR\x06target\x12A\n" +
 	"\x0fcredential_type\x18\x02 \x01(\x0e2\x18.caapi.v1.CredentialTypeR\x0ecredentialType\x12'\n" +
-	"\x0fcredential_hint\x18\x03 \x01(\tR\x0ecredentialHint\"\xb9\x03\n" +
+	"\x0fcredential_hint\x18\x03 \x01(\tR\x0ecredentialHint\"\xd3\x03\n" +
 	"%InitiateCredentialAcquisitionResponse\x127\n" +
 	"\x04mode\x18\x01 \x01(\x0e2#.caapi.v1.CredentialAcquisitionModeR\x04mode\x12>\n" +
 	"\x0efreshness_kind\x18\x02 \x01(\x0e2\x17.caapi.v1.FreshnessKindR\rfreshnessKind\x12.\n" +
 	"\x10freshness_handle\x18\x03 \x01(\fH\x00R\x0ffreshnessHandle\x88\x01\x01\x12L\n" +
 	"\x11signing_algorithm\x18\x04 \x01(\x0e2\x1a.caapi.v1.SigningAlgorithmH\x01R\x10signingAlgorithm\x88\x01\x01\x12U\n" +
-	"\x14encryption_algorithm\x18\x05 \x01(\x0e2\x1d.caapi.v1.EncryptionAlgorithmH\x02R\x13encryptionAlgorithm\x88\x01\x01B\x13\n" +
+	"\x14encryption_algorithm\x18\x05 \x01(\x0e2\x1d.caapi.v1.EncryptionAlgorithmH\x02R\x13encryptionAlgorithm\x88\x01\x01\x12\x18\n" +
+	"\aciphers\x18\x06 \x03(\tR\aciphersB\x13\n" +
 	"\x11_freshness_handleB\x14\n" +
 	"\x12_signing_algorithmB\x17\n" +
 	"\x15_encryption_algorithm\"\x95\x04\n" +
