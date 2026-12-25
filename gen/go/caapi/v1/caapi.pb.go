@@ -278,7 +278,7 @@ type InitiateCredentialAcquisitionResponse struct {
 	// preference: CSK algorithms when mode is enroll, CEK algorithms when
 	// mode is retrieve. The constants module names the CSK algorithms, and
 	// the container module names the CEK algorithms.
-	Ciphers       []string `protobuf:"bytes,6,rep,name=ciphers,proto3" json:"ciphers,omitempty"`
+	Ciphers       []string `protobuf:"bytes,4,rep,name=ciphers,proto3" json:"ciphers,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -352,16 +352,16 @@ type EnrollCredentialRequest struct {
 	// CSR for CSKpub
 	Csr []byte `protobuf:"bytes,5,opt,name=csr,proto3" json:"csr,omitempty"`
 	// Freshness Kind from Initiate-Credential-Acquisition.
-	FreshnessKind FreshnessKind `protobuf:"varint,7,opt,name=freshness_kind,json=freshnessKind,proto3,enum=caapi.v1.FreshnessKind" json:"freshness_kind,omitempty"`
+	FreshnessKind FreshnessKind `protobuf:"varint,6,opt,name=freshness_kind,json=freshnessKind,proto3,enum=caapi.v1.FreshnessKind" json:"freshness_kind,omitempty"`
 	// The freshness element that the Evidence binds: the Freshness Handle
 	// (present-nonce, present-epoch), the local epoch marker (absent-epoch),
 	// or eight octets of the time of the Attester (absent-timestamp). Absent
 	// for absent-none. The Evidence carries only the binding value over it,
 	// so the CAS forwards the element itself.
-	FreshnessElement []byte `protobuf:"bytes,8,opt,name=freshness_element,json=freshnessElement,proto3,oneof" json:"freshness_element,omitempty"`
+	FreshnessElement []byte `protobuf:"bytes,7,opt,name=freshness_element,json=freshnessElement,proto3,oneof" json:"freshness_element,omitempty"`
 	// Media type of the Evidence, for example
 	// application/vnd.veraison.tsm-report+cbor.
-	EvidenceProfile *string `protobuf:"bytes,9,opt,name=evidence_profile,json=evidenceProfile,proto3,oneof" json:"evidence_profile,omitempty"`
+	EvidenceProfile *string `protobuf:"bytes,8,opt,name=evidence_profile,json=evidenceProfile,proto3,oneof" json:"evidence_profile,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -506,16 +506,16 @@ type RetrieveCredentialRequest struct {
 	// Workload Evidence including CEKpub
 	Evidence []byte `protobuf:"bytes,4,opt,name=evidence,proto3" json:"evidence,omitempty"`
 	// Freshness Kind from Initiate-Credential-Acquisition.
-	FreshnessKind FreshnessKind `protobuf:"varint,6,opt,name=freshness_kind,json=freshnessKind,proto3,enum=caapi.v1.FreshnessKind" json:"freshness_kind,omitempty"`
+	FreshnessKind FreshnessKind `protobuf:"varint,5,opt,name=freshness_kind,json=freshnessKind,proto3,enum=caapi.v1.FreshnessKind" json:"freshness_kind,omitempty"`
 	// The freshness element that the Evidence binds, as for Enrollment.
-	FreshnessElement []byte `protobuf:"bytes,7,opt,name=freshness_element,json=freshnessElement,proto3,oneof" json:"freshness_element,omitempty"`
+	FreshnessElement []byte `protobuf:"bytes,6,opt,name=freshness_element,json=freshnessElement,proto3,oneof" json:"freshness_element,omitempty"`
 	// Media type of the Evidence.
-	EvidenceProfile *string `protobuf:"bytes,8,opt,name=evidence_profile,json=evidenceProfile,proto3,oneof" json:"evidence_profile,omitempty"`
+	EvidenceProfile *string `protobuf:"bytes,7,opt,name=evidence_profile,json=evidenceProfile,proto3,oneof" json:"evidence_profile,omitempty"`
 	// CEKpub: the DER SubjectPublicKeyInfo of the key, or, for
 	// MLKEM768-P256, the encapsulation key itself. The Evidence carries only
 	// the binding value over CEKpub, so the Secret Vault receives the key
 	// here.
-	CekPub        []byte `protobuf:"bytes,9,opt,name=cek_pub,json=cekPub,proto3" json:"cek_pub,omitempty"`
+	CekPub        []byte `protobuf:"bytes,8,opt,name=cek_pub,json=cekPub,proto3" json:"cek_pub,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -658,39 +658,39 @@ const file_caapi_v1_caapi_proto_rawDesc = "" +
 	"#InitiateCredentialAcquistionRequest\x12\x16\n" +
 	"\x06target\x18\x01 \x01(\tR\x06target\x12A\n" +
 	"\x0fcredential_type\x18\x02 \x01(\x0e2\x18.caapi.v1.CredentialTypeR\x0ecredentialType\x12'\n" +
-	"\x0fcredential_hint\x18\x03 \x01(\tR\x0ecredentialHint\"\xb4\x02\n" +
+	"\x0fcredential_hint\x18\x03 \x01(\tR\x0ecredentialHint\"\xff\x01\n" +
 	"%InitiateCredentialAcquisitionResponse\x127\n" +
 	"\x04mode\x18\x01 \x01(\x0e2#.caapi.v1.CredentialAcquisitionModeR\x04mode\x12>\n" +
 	"\x0efreshness_kind\x18\x02 \x01(\x0e2\x17.caapi.v1.FreshnessKindR\rfreshnessKind\x12.\n" +
 	"\x10freshness_handle\x18\x03 \x01(\fH\x00R\x0ffreshnessHandle\x88\x01\x01\x12\x18\n" +
-	"\aciphers\x18\x06 \x03(\tR\aciphersB\x13\n" +
-	"\x11_freshness_handleJ\x04\b\x04\x10\x05J\x04\b\x05\x10\x06R\x11signing_algorithmR\x14encryption_algorithm\"\xca\x03\n" +
+	"\aciphers\x18\x04 \x03(\tR\aciphersB\x13\n" +
+	"\x11_freshness_handle\"\xb1\x03\n" +
 	"\x17EnrollCredentialRequest\x12\x16\n" +
 	"\x06target\x18\x01 \x01(\tR\x06target\x12A\n" +
 	"\x0fcredential_type\x18\x02 \x01(\x0e2\x18.caapi.v1.CredentialTypeR\x0ecredentialType\x12,\n" +
 	"\x0fcredential_hint\x18\x03 \x01(\tH\x00R\x0ecredentialHint\x88\x01\x01\x12\x1a\n" +
 	"\bevidence\x18\x04 \x01(\fR\bevidence\x12\x10\n" +
 	"\x03csr\x18\x05 \x01(\fR\x03csr\x12>\n" +
-	"\x0efreshness_kind\x18\a \x01(\x0e2\x17.caapi.v1.FreshnessKindR\rfreshnessKind\x120\n" +
-	"\x11freshness_element\x18\b \x01(\fH\x01R\x10freshnessElement\x88\x01\x01\x12.\n" +
-	"\x10evidence_profile\x18\t \x01(\tH\x02R\x0fevidenceProfile\x88\x01\x01B\x12\n" +
+	"\x0efreshness_kind\x18\x06 \x01(\x0e2\x17.caapi.v1.FreshnessKindR\rfreshnessKind\x120\n" +
+	"\x11freshness_element\x18\a \x01(\fH\x01R\x10freshnessElement\x88\x01\x01\x12.\n" +
+	"\x10evidence_profile\x18\b \x01(\tH\x02R\x0fevidenceProfile\x88\x01\x01B\x12\n" +
 	"\x10_credential_hintB\x14\n" +
 	"\x12_freshness_elementB\x13\n" +
-	"\x11_evidence_profileJ\x04\b\x06\x10\aR\x11signing_algorithm\"M\n" +
+	"\x11_evidence_profile\"M\n" +
 	"\x18EnrollCredentialResponse\x121\n" +
-	"\x14plaintext_credential\x18\x01 \x01(\fR\x13plaintextCredential\"\xd6\x03\n" +
+	"\x14plaintext_credential\x18\x01 \x01(\fR\x13plaintextCredential\"\xba\x03\n" +
 	"\x19RetrieveCredentialRequest\x12\x16\n" +
 	"\x06target\x18\x01 \x01(\tR\x06target\x12A\n" +
 	"\x0fcredential_type\x18\x02 \x01(\x0e2\x18.caapi.v1.CredentialTypeR\x0ecredentialType\x12,\n" +
 	"\x0fcredential_hint\x18\x03 \x01(\tH\x00R\x0ecredentialHint\x88\x01\x01\x12\x1a\n" +
 	"\bevidence\x18\x04 \x01(\fR\bevidence\x12>\n" +
-	"\x0efreshness_kind\x18\x06 \x01(\x0e2\x17.caapi.v1.FreshnessKindR\rfreshnessKind\x120\n" +
-	"\x11freshness_element\x18\a \x01(\fH\x01R\x10freshnessElement\x88\x01\x01\x12.\n" +
-	"\x10evidence_profile\x18\b \x01(\tH\x02R\x0fevidenceProfile\x88\x01\x01\x12\x17\n" +
-	"\acek_pub\x18\t \x01(\fR\x06cekPubB\x12\n" +
+	"\x0efreshness_kind\x18\x05 \x01(\x0e2\x17.caapi.v1.FreshnessKindR\rfreshnessKind\x120\n" +
+	"\x11freshness_element\x18\x06 \x01(\fH\x01R\x10freshnessElement\x88\x01\x01\x12.\n" +
+	"\x10evidence_profile\x18\a \x01(\tH\x02R\x0fevidenceProfile\x88\x01\x01\x12\x17\n" +
+	"\acek_pub\x18\b \x01(\fR\x06cekPubB\x12\n" +
 	"\x10_credential_hintB\x14\n" +
 	"\x12_freshness_elementB\x13\n" +
-	"\x11_evidence_profileJ\x04\b\x05\x10\x06R\x14encryption_algorithm\"K\n" +
+	"\x11_evidence_profile\"K\n" +
 	"\x1aRetrieveCredentialResponse\x12-\n" +
 	"\x12wrapped_credential\x18\x01 \x01(\fR\x11wrappedCredential*j\n" +
 	"\x19CredentialAcquisitionMode\x12\x1b\n" +

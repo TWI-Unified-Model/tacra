@@ -70,14 +70,11 @@ message InitiateCredentialAcquisitionResponse {
     // freshness_kind is present-nonce or present-epoch.
     optional bytes freshness_handle = 3;
 
-    reserved 4, 5;
-    reserved "signing_algorithm", "encryption_algorithm";
-
     // The list of acceptable algorithms, in the decreasing order of
     // preference: CSK algorithms when mode is enroll, CEK algorithms when
     // mode is retrieve. The constants module names the CSK algorithms, and
     // the container module names the CEK algorithms.
-    repeated string ciphers = 6;
+    repeated string ciphers = 4;
 }
 
 message EnrollCredentialRequest {
@@ -94,22 +91,19 @@ message EnrollCredentialRequest {
     // CSR for CSKpub
     bytes csr = 5;
 
-    reserved 6;
-    reserved "signing_algorithm";
-
     // Freshness Kind from Initiate-Credential-Acquisition.
-    FreshnessKind freshness_kind = 7;
+    FreshnessKind freshness_kind = 6;
 
     // The freshness element that the Evidence binds: the Freshness Handle
     // (present-nonce, present-epoch), the local epoch marker (absent-epoch),
     // or eight octets of the time of the Attester (absent-timestamp). Absent
     // for absent-none. The Evidence carries only the binding value over it,
     // so the CAS forwards the element itself.
-    optional bytes freshness_element = 8;
+    optional bytes freshness_element = 7;
 
     // Media type of the Evidence, for example
     // application/vnd.veraison.tsm-report+cbor.
-    optional string evidence_profile = 9;
+    optional string evidence_profile = 8;
 }
 
 message EnrollCredentialResponse {
@@ -128,23 +122,20 @@ message RetrieveCredentialRequest {
     // Workload Evidence including CEKpub
     bytes evidence = 4;
 
-    reserved 5;
-    reserved "encryption_algorithm";
-
     // Freshness Kind from Initiate-Credential-Acquisition.
-    FreshnessKind freshness_kind = 6;
+    FreshnessKind freshness_kind = 5;
 
     // The freshness element that the Evidence binds, as for Enrollment.
-    optional bytes freshness_element = 7;
+    optional bytes freshness_element = 6;
 
     // Media type of the Evidence.
-    optional string evidence_profile = 8;
+    optional string evidence_profile = 7;
 
     // CEKpub: the DER SubjectPublicKeyInfo of the key, or, for
     // MLKEM768-P256, the encapsulation key itself. The Evidence carries only
     // the binding value over CEKpub, so the Secret Vault receives the key
     // here.
-    bytes cek_pub = 9;
+    bytes cek_pub = 8;
 }
 
 message RetrieveCredentialResponse {
