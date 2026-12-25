@@ -135,17 +135,19 @@ type Options struct {
 func Report(w io.Writer, records []Record, opts Options) (int, error) {
 	failed := 0
 	var shown []byte // the measurement that the report has printed last
+	seen := make(initiations)
 	for _, record := range records {
 		var lines []string
 		var err error
 		switch record.Method {
 		case MethodInitiate:
-			lines, err = initiate(record)
+			lines, err = seen.initiate(record)
 		case MethodEnroll:
 			var req caapiv1.EnrollCredentialRequest
 			if err = protojson.Unmarshal(record.Request, &req); err == nil {
 				var n int
-				lines, n = evidence(req.GetEvidence(), req.GetEvidenceProfile(), req.GetFreshnessElement(), req.GetTarget(), req.GetCsr(), "CSR", opts, &shown)
+				ciphers, initiated := seen.ciphers(req.GetTarget(), req.GetFreshnessElement())
+				lines, n = evidence(req.GetEvidence(), req.GetEvidenceProfile(), req.GetFreshnessElement(), req.GetTarget(), req.GetCsr(), "CSR", ciphers, initiated, opts, &shown)
 				failed += n
 				lines = append(lines, enrolled(record)...)
 			}
@@ -153,7 +155,8 @@ func Report(w io.Writer, records []Record, opts Options) (int, error) {
 			var req caapiv1.RetrieveCredentialRequest
 			if err = protojson.Unmarshal(record.Request, &req); err == nil {
 				var n int
-				lines, n = evidence(req.GetEvidence(), req.GetEvidenceProfile(), req.GetFreshnessElement(), req.GetTarget(), req.GetCekPub(), "CEKpub", opts, &shown)
+				ciphers, initiated := seen.ciphers(req.GetTarget(), req.GetFreshnessElement())
+				lines, n = evidence(req.GetEvidence(), req.GetEvidenceProfile(), req.GetFreshnessElement(), req.GetTarget(), req.GetCekPub(), "CEKpub", ciphers, initiated, opts, &shown)
 				failed += n
 				lines = append(lines, retrieved(record)...)
 			}
@@ -183,7 +186,27 @@ func Report(w io.Writer, records []Record, opts Options) (int, error) {
 	return failed, nil
 }
 
-func initiate(record Record) ([]string, error) {
+// initiations holds the list of acceptable algorithms that each initiation
+// of the records returned, for the request that follows the initiation: under
+// the Freshness Handle of the answer, when it carries one, and under the
+// Target.
+type initiations map[string][]string
+
+// ciphers returns the list of acceptable algorithms that the initiation of a
+// request returned, and whether the records hold that initiation: the one
+// that returned the freshness element of the request as its Freshness Handle,
+// or the last one for the Target.
+func (i initiations) ciphers(target string, element []byte) ([]string, bool) {
+	if ciphers, known := i["handle "+hex.EncodeToString(element)]; known {
+		return ciphers, true
+	}
+	ciphers, known := i["target "+target]
+	return ciphers, known
+}
+
+// initiate reports an initiation, and keeps the list of acceptable algorithms
+// that its answer names.
+func (i initiations) initiate(record Record) ([]string, error) {
 	var req caapiv1.InitiateCredentialAcquistionRequest
 	if err := protojson.Unmarshal(record.Request, &req); err != nil {
 		return nil, err
@@ -200,22 +223,29 @@ func initiate(record Record) ([]string, error) {
 	if err := protojson.Unmarshal(record.Response, &resp); err != nil {
 		return nil, err
 	}
+	i["target "+req.GetTarget()] = resp.GetCiphers()
+	if handle := resp.GetFreshnessHandle(); len(handle) > 0 {
+		i["handle "+hex.EncodeToString(handle)] = resp.GetCiphers()
+	}
 	answer := fmt.Sprintf("<- %s, %s", mode(resp.GetMode()), kind(resp.GetFreshnessKind()))
 	if n := len(resp.GetFreshnessHandle()); n > 0 {
 		answer += fmt.Sprintf(", Freshness Handle of %d octets", n)
 	}
-	if resp.SigningAlgorithm != nil {
-		answer += ", CSK " + enum(resp.GetSigningAlgorithm().String(), "SIGNING_ALGORITHM_")
+	if len(resp.GetCiphers()) == 0 {
+		return append(lines, answer), nil
 	}
-	if resp.EncryptionAlgorithm != nil {
-		answer += ", CEK " + enum(resp.GetEncryptionAlgorithm().String(), "ENCRYPTION_ALGORITHM_")
+	lines = append(lines, answer+", ciphers, the most preferred first:")
+	for _, name := range resp.GetCiphers() {
+		lines = append(lines, "    "+name)
 	}
-	return append(lines, answer), nil
+	return lines, nil
 }
 
 // evidence reports the Evidence of a request and checks what it can check.
 // The measurement is printed when it differs from the one printed last.
-func evidence(token []byte, profile string, element []byte, target string, subject []byte, subjectName string, opts Options, shown *[]byte) ([]string, int) {
+// ciphers is the list of acceptable algorithms that the initiation of the
+// request returned; initiated says whether the records hold that initiation.
+func evidence(token []byte, profile string, element []byte, target string, subject []byte, subjectName string, ciphers []string, initiated bool, opts Options, shown *[]byte) ([]string, int) {
 	if profile != sim.MediaTypePSAToken {
 		return []string{fmt.Sprintf("Evidence: %s, %d octets", profile, len(token))}, 0
 	}
@@ -235,16 +265,19 @@ func evidence(token []byte, profile string, element []byte, target string, subje
 	}
 	lines := []string{first}
 
-	expected := platform.BindingValue(element, target, subject)
+	expected := platform.BindingValue(element, target, subject, ciphers)
 	nonce, err := claims.GetNonce()
 	switch {
 	case err != nil:
 		lines = append(lines, "the token carries no nonce: "+err.Error())
 		failed++
+	case !initiated:
+		lines = append(lines, "the records do not hold the initiation of this request, so the list of acceptable algorithms that the token binds is not known")
+		failed++
 	case bytes.Equal(nonce, expected[:]):
-		lines = append(lines, fmt.Sprintf("nonce of the token = SHA-512(Freshness Element, Target, %s): equal  (%x...)", subjectName, expected[:8]))
+		lines = append(lines, fmt.Sprintf("nonce of the token = SHA-512(Freshness Element, Target, %s, ciphers): equal  (%x...)", subjectName, expected[:8]))
 	default:
-		lines = append(lines, fmt.Sprintf("nonce of the token = SHA-512(Freshness Element, Target, %s): DIFFERENT  (%x... in the token, %x... from the request)", subjectName, nonce[:min(8, len(nonce))], expected[:8]))
+		lines = append(lines, fmt.Sprintf("nonce of the token = SHA-512(Freshness Element, Target, %s, ciphers): DIFFERENT  (%x... in the token, %x... from the request)", subjectName, nonce[:min(8, len(nonce))], expected[:8]))
 		failed++
 	}
 
@@ -327,10 +360,6 @@ func mode(m caapiv1.CredentialAcquisitionMode) string {
 
 func kind(k caapiv1.FreshnessKind) string {
 	return strings.ReplaceAll(strings.ToLower(strings.TrimPrefix(k.String(), "FRESHNESS_KIND_")), "_", "-")
-}
-
-func enum(name, prefix string) string {
-	return strings.ReplaceAll(strings.TrimPrefix(name, prefix), "_", "-")
 }
 
 // ParsePublicKey reads a public key in PEM, as the Attestation Key of the

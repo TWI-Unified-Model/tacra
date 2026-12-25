@@ -16,21 +16,25 @@ type Plugin interface {
 	Name() string
 
 	// GenerateCEK creates an asymmetric Credential Encryption Key used in
-	// Retrieval mode, with the CEK algorithm alg that
-	// Initiate-Credential-Acquisition named. The public half is bound into
-	// Evidence; the private half unwraps the credential the CAS returns.
+	// Retrieval mode, with the CEK algorithm alg, which is on the list of
+	// acceptable algorithms that Initiate-Credential-Acquisition returned.
+	// The public half is bound into Evidence; the private half unwraps the
+	// credential the CAS returns. The error returned by a plug-in that does
+	// not support alg is ErrUnsupportedEncryptionAlgorithm.
 	GenerateCEK(alg EncryptionAlgorithm) (*KeyPair, error)
 
 	// GenerateCSK creates an asymmetric Credential Signing Key used in
-	// Enrollment mode, with the CSK algorithm alg that
-	// Initiate-Credential-Acquisition named. The public half is bound into
-	// Evidence; the private half signs the CSR.
+	// Enrollment mode, with the CSK algorithm alg, which is on the list of
+	// acceptable algorithms that Initiate-Credential-Acquisition returned.
+	// The public half is bound into Evidence; the private half signs the
+	// CSR. The error returned by a plug-in that does not support alg is
+	// ErrUnsupportedSigningAlgorithm.
 	GenerateCSK(alg SigningAlgorithm) (*KeyPair, error)
 
 	// GenerateEvidence produces RATS Evidence: a hardware report whose
 	// report data is the binding value (binding.go) over the freshness
-	// element, the Target, the Relying Party and the subject (the CSR, or
-	// CEKpub), so that Evidence, CSR and key are bound together.
+	// element, the Target, the subject (the CSR, or CEKpub) and the list of
+	// acceptable algorithms, so that Evidence, CSR and key are bound together.
 	GenerateEvidence(req EvidenceRequest) (*Evidence, error)
 
 	// LocalEpoch is an epoch identifier already held by the Attester.
@@ -129,8 +133,7 @@ const (
 	FreshnessKindPresentEpoch    FreshnessKind = 5
 )
 
-// SigningAlgorithm is the CSK algorithm for Enrollment. Values match
-// caapi.v1.SigningAlgorithm.
+// SigningAlgorithm is the CSK algorithm for Enrollment.
 type SigningAlgorithm int32
 
 const (
@@ -140,8 +143,7 @@ const (
 	SigningAlgorithmECDSAP384   SigningAlgorithm = 3
 )
 
-// EncryptionAlgorithm is the CEK algorithm for Retrieval. Values match
-// caapi.v1.EncryptionAlgorithm.
+// EncryptionAlgorithm is the CEK algorithm for Retrieval.
 type EncryptionAlgorithm int32
 
 const (
@@ -178,6 +180,12 @@ type EvidenceRequest struct {
 	// Target is the Target of Initiate-Credential-Acquisition. The
 	// back-ends bind it into Evidence (the binding input of the TACRA Binding).
 	Target string
+
+	// Ciphers is the list of acceptable algorithms that
+	// Initiate-Credential-Acquisition returned, in the decreasing order of
+	// preference. The back-ends bind it into Evidence as they bind the
+	// Target.
+	Ciphers []string
 }
 
 // Evidence is RATS Evidence ready to send over CAAPI.

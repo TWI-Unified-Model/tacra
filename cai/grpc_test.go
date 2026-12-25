@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/TWI-Unified-Model/tacra/constants"
+	"github.com/TWI-Unified-Model/tacra/container"
 	caapiv1 "github.com/TWI-Unified-Model/tacra/gen/go/caapi/v1"
 	caiv1 "github.com/TWI-Unified-Model/tacra/gen/go/cai/v1"
 	"google.golang.org/grpc"
@@ -28,10 +30,10 @@ func TestGRPCAcquireCredential(t *testing.T) {
 				FreshnessHandle: handle,
 			}
 			if mode == caapiv1.CredentialAcquisitionMode_ACQUISITION_ENROLL {
-				resp.SigningAlgorithm = new(SigningAlgorithmECDSAP256)
+				resp.Ciphers = []string{constants.CSKAlgorithmECDSAP256}
 			}
 			if mode == caapiv1.CredentialAcquisitionMode_ACQUISITION_RETRIEVE {
-				resp.EncryptionAlgorithm = new(EncryptionAlgorithmECDHP256)
+				resp.Ciphers = []string{container.AcceptableDHKEMP256}
 			}
 			return resp, nil
 		},

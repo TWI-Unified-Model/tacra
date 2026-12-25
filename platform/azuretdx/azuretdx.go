@@ -183,7 +183,7 @@ func (p *AzureTDX) GenerateEvidence(req platform.EvidenceRequest) (*platform.Evi
 	if err != nil {
 		return nil, err
 	}
-	bindingValue := platform.BindingValue(element, req.Target, subject)
+	bindingValue := platform.BindingValue(element, req.Target, subject, req.Ciphers)
 	userData := bindingValue[:]
 
 	// The vTPM quote comes first: a freshness element too long to be its

@@ -3,6 +3,7 @@ package casserver
 import (
 	"bytes"
 	"context"
+	"crypto/ecdsa"
 	"encoding/hex"
 	"encoding/json"
 	"net/http"
@@ -65,6 +66,7 @@ type releaseTest struct {
 	a     *Acquirer
 	vault *mockHashicorpVault
 	psa   *mockVerifier
+	key   *ecdsa.PrivateKey // the key of the Verifier, which signs the Attestation Results
 	now   time.Time
 }
 
@@ -91,7 +93,7 @@ func newReleaseTest(t *testing.T) *releaseTest {
 	vault := newMockHashicorpVault(t)
 	a := newAcquirer(log, map[string]*Policy{storeTarget: enroll}, []string{psaTokenMediaType}, verifiers, nil, func() time.Time { return now })
 	a.store = vault.store(t)
-	return &releaseTest{a: a, vault: vault, psa: f, now: now}
+	return &releaseTest{a: a, vault: vault, psa: f, key: key, now: now}
 }
 
 // retrieval initiates for the jwt of the Target and returns the Retrieval that
@@ -135,8 +137,10 @@ func TestRelease(t *testing.T) {
 		raw, err := x.a.Retrieve(context.Background(), in)
 		require.NoError(t, err)
 
-		// The Verifier was asked with the binding value over the Handle, the Target and CEKpub.
-		require.Equal(t, [][]byte{BindingValue(in.FreshnessElement, storeTarget, in.CEKPub)}, x.psa.nonces)
+		// The Verifier was asked with the binding value over the Handle, the
+		// Target, CEKpub and the suites that the policy accepts for the Target.
+		require.Equal(t, [][]byte{BindingValue(in.FreshnessElement, storeTarget, in.CEKPub,
+			[]string{container.AcceptableMLKEM768P256, container.AcceptableDHKEMP256})}, x.psa.nonces)
 
 		var sealed container.Bundle
 		require.NoError(t, json.Unmarshal(raw, &sealed))
@@ -153,6 +157,25 @@ func TestRelease(t *testing.T) {
 		require.Equal(t, groupID(psaMeasurement, familyPSA, storeTarget, ""), sealed.AAD.GroupID)
 		require.Equal(t, sealed.AAD.GroupID[:16], item.Kid)
 		require.Equal(t, "3", content.Metadata["secret_version"])
+	})
+	t.Run("Evidence that binds another list of acceptable algorithms is refused", func(t *testing.T) {
+		for name, ciphers := range map[string][]string{
+			"the list without its first algorithm": {container.AcceptableDHKEMP256},
+			"the list in the other order":          {container.AcceptableDHKEMP256, container.AcceptableMLKEM768P256},
+			"an empty list":                        nil,
+		} {
+			t.Run(name, func(t *testing.T) {
+				x := newReleaseTest(t)
+				in, _ := x.retrieval(t)
+				// The Verifier reports the user data of the Evidence, which is the
+				// binding value over the list that reached the Attester.
+				x.psa.setAnswer(func(_, _ []byte, _ string) (string, string) {
+					return "complete", signEAR(t, x.key, BindingValue(in.FreshnessElement, storeTarget, in.CEKPub, ciphers), x.now, "PSA_IOT", "affirming", psaAnnotated(psaMeasurement))
+				})
+				_, err := x.a.Retrieve(context.Background(), in)
+				requireStatus(t, err, codes.PermissionDenied, ErrEARNonce.Error())
+			})
+		}
 	})
 	t.Run("a Handle is accepted once", func(t *testing.T) {
 		x := newReleaseTest(t)

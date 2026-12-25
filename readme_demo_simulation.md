@@ -120,18 +120,21 @@ Server recorded in their own logs. Step 2:
    Client         Received valid URI: https://example.com/received
    CAAPI          the calls of the CAI sidecar to its CAS Client, as the sidecar recorded them
                   Initiate   x509 for https://tacra-server:8443
-                             <- enroll, present-nonce, Freshness Handle of 32 octets, CSK ECDSA-P256  (10 ms)
+                             <- enroll, present-nonce, Freshness Handle of 32 octets, ciphers, the most preferred first:
+                                 ecdsa-p256-sha256  (19 ms)
                   Enroll     Evidence: PSA attestation token, 387 octets; signature of the Attestation Key: valid
-                             nonce of the token = SHA-512(Freshness Element, Target, CSR): equal  (7a8f61e07eb544f6...)
-                             measurement 262ed2d2efde486c5f832d682457080780af7881ef8d18f656c164fdc2342f20: the Reference Value
-                             <- X.509 certificate for tacra-demo-client.twi.local, issued by "TWI Demo Step CA Intermediate CA", valid until 2026-11-25T21:56:00Z  (43 ms)
+                             nonce of the token = SHA-512(Freshness Element, Target, CSR, ciphers): equal  (ba7e27b1e4d5b758...)
+                             measurement 2d86f78f1bc802190c915be969e83f58a511e4e9919f2489525c7ccd9b59f427: the Reference Value
+                             <- X.509 certificate for tacra-demo-client.twi.local, issued by "TWI Demo Step CA Intermediate CA", valid until 2026-12-23T22:29:34Z  (50 ms)
                   Initiate   jwt for https://tacra-server:8443
-                             <- retrieve, present-nonce, Freshness Handle of 32 octets, CEK MLKEM768-P256  (4 ms)
+                             <- retrieve, present-nonce, Freshness Handle of 32 octets, ciphers, the most preferred first:
+                                 MLKEM768-P256+HKDF-SHA256+AES-256-GCM
+                                 DHKEM(P-256, HKDF-SHA256)+HKDF-SHA256+AES-256-GCM  (4 ms)
                   Retrieve   Evidence: PSA attestation token, 387 octets; signature of the Attestation Key: valid
-                             nonce of the token = SHA-512(Freshness Element, Target, CEKpub): equal  (a5ff94dd7fea6b91...)
-                             <- hpke-base container, MLKEM768-P256, 868 octets of ciphertext: only the CEK of the Workload opens it  (30 ms)
+                             nonce of the token = SHA-512(Freshness Element, Target, CEKpub, ciphers): equal  (e80a2ad5b80f1a45...)
+                             <- hpke-base container, MLKEM768-P256, 868 octets of ciphertext: only the CEK of the Workload opens it  (31 ms)
    EST Server     Evidence affirmed by veraison; certificate issued by the Credential Authority for tacra-demo-client.twi.local
-                  measurement 262ed2d2efde486c5f832d682457080780af7881ef8d18f656c164fdc2342f20
+                  measurement 2d86f78f1bc802190c915be969e83f58a511e4e9919f2489525c7ccd9b59f427
    EST Server     Evidence affirmed by veraison; jwt released from the Secret Vault
    Server         accepted the request: formats [x509 jwt], subject tacra-demo-client.twi.local
 
@@ -148,9 +151,10 @@ of the platform:
 
 - the signature of the PSA attestation token;
 - the nonce of the token against the binding value that it computes itself
-  from the request: SHA-512 over the Freshness Element, the Target, and the
-  CSR or CEKpub. `equal` says that the Evidence is bound to this Freshness
-  Handle, this Target and this key;
+  from the request and from the list of acceptable algorithms that the
+  initiation of the request returned: SHA-512 over the Freshness Element, the
+  Target, the CSR or CEKpub, and that list. `equal` says that the Evidence is
+  bound to this Freshness Handle, this Target, this key and this list;
 - the measurement against the Reference Value.
 
 A step fails when one of these checks does not hold. The time at the end of

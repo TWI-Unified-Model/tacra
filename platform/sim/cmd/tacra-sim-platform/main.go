@@ -29,8 +29,9 @@ const usage = `Usage:
   tacra-sim-platform endorsements -key FILE -measurement HEX -out DIR
       Write comid-trust-anchor.json, comid-reference-values.json and corim.json to DIR.
   tacra-sim-platform evidence -key FILE -measurement HEX -target TARGET -handle HEX -out FILE
-      Write Evidence of a Retrieval for TARGET with the Freshness Kind present-nonce,
-      and print the binding value, which is the nonce of the Evidence.
+      Write Evidence of a Retrieval for TARGET with the Freshness Kind present-nonce
+      and an empty list of acceptable algorithms, and print the binding value, which
+      is the nonce of the Evidence.
 `
 
 func main() {
@@ -229,7 +230,7 @@ func evidence(args []string) error {
 	if err := os.WriteFile(*out, produced.Token, 0o644); err != nil {
 		return err
 	}
-	bindingValue := platform.BindingValue(handle, *target, cekPub)
+	bindingValue := platform.BindingValue(handle, *target, cekPub, nil)
 	fmt.Printf("media-type: %s\n", produced.MediaType)
 	fmt.Printf("binding-value: %s\n", base64.URLEncoding.EncodeToString(bindingValue[:]))
 	return nil

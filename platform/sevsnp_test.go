@@ -29,6 +29,8 @@ var (
 	testNow   = time.Date(2026, time.September, 28, 12, 53, 20, 0, time.UTC)
 	testEpoch = bytes.Repeat([]byte{0xe7}, 32)
 	testNonce = bytes.Repeat([]byte{0x42}, 32)
+	// testCiphers stands for a list of acceptable algorithms: a back-end binds the names and does not read them.
+	testCiphers = []string{"the first algorithm", "the second algorithm"}
 )
 
 func testClock() time.Time {
@@ -144,7 +146,7 @@ func TestSEVSNPEvidenceAllFreshnessKinds(t *testing.T) {
 	}
 	for _, c := range cases {
 		for _, enroll := range []bool{true, false} {
-			req := EvidenceRequest{FreshnessKind: c.kind, FreshnessHandle: c.handle, Target: "https://db.example"}
+			req := EvidenceRequest{FreshnessKind: c.kind, FreshnessHandle: c.handle, Target: "https://db.example", Ciphers: testCiphers}
 			var subject []byte
 			if enroll {
 				req.BoundKey, req.CSR, req.BoundKeyUse, subject = csk.Public(), csr, BoundKeyUseSign, csr
@@ -163,7 +165,7 @@ func TestSEVSNPEvidenceAllFreshnessKinds(t *testing.T) {
 			if err := cbor.Unmarshal(ev.Token, &tsm); err != nil {
 				t.Fatal(err)
 			}
-			expected := BindingValue(c.expected, req.Target, subject)
+			expected := BindingValue(c.expected, req.Target, subject, req.Ciphers)
 			rep, err := abi.ReportToProto(tsm.OutBlob)
 			if err != nil {
 				t.Fatal(err)
@@ -278,7 +280,7 @@ func TestTDXEvidenceAllFreshnessKinds(t *testing.T) {
 		{FreshnessKindAbsentNone, nil, nil},
 	} {
 		req := EvidenceRequest{FreshnessKind: c.kind, FreshnessHandle: c.handle, Target: "https://db.example",
-			BoundKey: cek.Public(), BoundKeyUse: BoundKeyUseEncrypt}
+			BoundKey: cek.Public(), BoundKeyUse: BoundKeyUseEncrypt, Ciphers: testCiphers}
 		ev, err := p.GenerateEvidence(req)
 		if err != nil {
 			t.Fatalf("kind %d: %v", c.kind, err)
@@ -288,7 +290,7 @@ func TestTDXEvidenceAllFreshnessKinds(t *testing.T) {
 			t.Fatal(err)
 		}
 		spki, _ := x509.MarshalPKIXPublicKey(cek.Public())
-		expected := BindingValue(c.expected, req.Target, spki)
+		expected := BindingValue(c.expected, req.Target, spki, req.Ciphers)
 		if tsm.Provider != tdxProvider || !bytes.Equal(tsm.OutBlob[tdxReportDataStart:tdxReportDataEnd], expected[:]) {
 			t.Fatalf("kind %d: REPORTDATA does not carry the binding value", c.kind)
 		}

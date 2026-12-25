@@ -1,7 +1,10 @@
 %% Initiate-Credential-Acquisition (CAAPI)
 %% First CAAPI call of Acquire-Credential: obtain Mode, Freshness Kind,
-%% and a Freshness Handle when the kind is present-nonce or present-epoch.
+%% the list of acceptable algorithms, and a Freshness Handle when the kind
+%% is present-nonce or present-epoch.
 %% The CAS Server is a conduit; it MUST NOT generate present-* Handles.
+%% The Credential Authority or the Secret Vault specifies the list, in the
+%% decreasing order of preference.
 sequenceDiagram
     participant CAI as CAI
     participant CAS_C as CAS<br/>Client
@@ -23,9 +26,9 @@ sequenceDiagram
             note over CAS_S, V: Handle is Verifier-originated<br/>or RATS Relying Party-originated
             CAS_S->>V: Request Freshness Handle
             V-->>CAS_S: Freshness Handle
-            CAS_S-->>CAS_C: Mode, Freshness Kind, Freshness Handle,<br/>Signing Algorithm (enroll) or<br/>Encryption Algorithm (retrieve)
+            CAS_S-->>CAS_C: Mode, Freshness Kind, Freshness Handle,<br/>list of acceptable algorithms
         else Freshness Kind is absent-*
-            CAS_S-->>CAS_C: Mode, Freshness Kind,<br/>Signing Algorithm (enroll) or<br/>Encryption Algorithm (retrieve)
+            CAS_S-->>CAS_C: Mode, Freshness Kind,<br/>list of acceptable algorithms
         end
-        CAS_C-->>CAI: Mode, Freshness Kind,<br/>Freshness Handle if present-*,<br/>Signing or Encryption Algorithm
+        CAS_C-->>CAI: Mode, Freshness Kind,<br/>Freshness Handle if present-*,<br/>list of acceptable algorithms
     end

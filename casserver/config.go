@@ -108,7 +108,9 @@ type TargetConfig struct {
 
 	// AcceptableCSKAlgorithms lists the CSK algorithms the Credential Authority
 	// accepts for Enrollment, by their names in the constants module:
-	// CSKAlgorithmECDSAP256 (the default) or CSKAlgorithmECDSAP384.
+	// CSKAlgorithmECDSAP256 (the default) or CSKAlgorithmECDSAP384. The list is
+	// in the decreasing order of preference: the Attester uses the first
+	// algorithm that it supports, and the binding covers the list.
 	AcceptableCSKAlgorithms []string `hcl:"acceptable_csk" json:"acceptable_csk,omitempty"`
 
 	// Measurements lists, in hex, the launch measurements of the software that
@@ -135,6 +137,7 @@ type TargetConfig struct {
 	// Server seals a retrieved credential under, when it reads the Secret
 	// Vault itself. The default is the two suites of the container:
 	// MLKEM768-P256 and DHKEM(P-256), each with HKDF-SHA256 and AES-256-GCM.
+	// The list is in the decreasing order of preference, as is the CSK list.
 	AcceptableCEKSuites []string `hcl:"acceptable_cek" json:"acceptable_cek,omitempty"`
 	// CertificateName is the name that the configured Credential Authority
 	// certifies for a Workload enrolled for the Target: the common name and the

@@ -1,8 +1,9 @@
 // Command caapi-trace reports the CAAPI calls that a CAI sidecar recorded
 // (CAI_TRACE_DIR): what the sidecar asked and what the CAS Client answered.
 // For a PSA attestation token it computes the TACRA binding value from the
-// request and compares it with the nonce of the token, and it verifies the
-// signature of the token with the public Attestation Key of the platform.
+// request and the list of acceptable algorithms that its initiation returned,
+// and compares it with the nonce of the token, and it verifies the signature
+// of the token with the public Attestation Key of the platform.
 //
 //	caapi-trace [-after N] [-attestation-key FILE] [-reference-measurement HEX] [-indent TEXT] DIRECTORY
 //

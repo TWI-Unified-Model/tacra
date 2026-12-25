@@ -154,7 +154,7 @@ func TestHandleOutsideTheBounds(t *testing.T) {
 		8:  "the Handle has 8 octets; a present-nonce Handle has 16 to 64 octets",
 		65: "the Handle has 65 octets; a present-nonce Handle has 16 to 64 octets",
 	} {
-		err := x.a.consumeSession(constants.FreshnessKindPresentNonce, make([]byte, size), testTarget, "x509", "", testWorkloadID, testClientID)
+		_, err := x.a.consumeSession(constants.FreshnessKindPresentNonce, make([]byte, size), testTarget, "x509", "", testWorkloadID, testClientID)
 		requireStatus(t, err, codes.InvalidArgument, text)
 	}
 }
@@ -189,7 +189,39 @@ func TestEnroll(t *testing.T) {
 		x.verifier.mu.Lock()
 		last := x.verifier.nonces[len(x.verifier.nonces)-1]
 		x.verifier.mu.Unlock()
-		require.Equal(t, BindingValue(handle, testTarget, csr), last, "the Verifier was asked with the binding value as the nonce")
+		require.Equal(t, BindingValue(handle, testTarget, csr, []string{constants.CSKAlgorithmECDSAP256}), last,
+			"the Verifier was asked with the binding value, over the list of CSK algorithms that the policy accepts, as the nonce")
+	})
+	t.Run("Evidence that binds another list of acceptable algorithms is refused", func(t *testing.T) {
+		policy := x.a.policies[testTarget]
+		policy.AcceptableCSKAlgorithms = []string{constants.CSKAlgorithmECDSAP384, constants.CSKAlgorithmECDSAP256}
+		defer func() { policy.AcceptableCSKAlgorithms = []string{constants.CSKAlgorithmECDSAP256} }()
+		defer x.restoreVerifier(t)
+		// The Verifier reports the user data of the Evidence, which is the
+		// binding value over the list that reached the Attester.
+		bound := func(handle []byte, ciphers []string) {
+			x.verifier.setAnswer(func(_, _ []byte, _ string) (string, string) {
+				return "complete", signEAR(t, x.veraisonKey, BindingValue(handle, testTarget, csr, ciphers), x.now, "SEVSNP", "affirming", snpCoMID(t, gcpMilan()))
+			})
+		}
+		for name, ciphers := range map[string][]string{
+			"the list without its first algorithm": {constants.CSKAlgorithmECDSAP256},
+			"the list in the other order":          {constants.CSKAlgorithmECDSAP256, constants.CSKAlgorithmECDSAP384},
+			"an empty list":                        nil,
+		} {
+			t.Run(name, func(t *testing.T) {
+				handle := initiate(t, "x509", "")
+				bound(handle, ciphers)
+				_, err := x.a.Enroll(ctx, enrollment(handle))
+				requireStatus(t, err, codes.PermissionDenied, ErrEARNonce.Error())
+			})
+		}
+		// The CSR of the test carries a key of the second algorithm of the
+		// list: with the list as the policy names it, the request is accepted.
+		handle := initiate(t, "x509", "")
+		bound(handle, policy.AcceptableCSKAlgorithms)
+		_, err := x.a.Enroll(ctx, enrollment(handle))
+		require.NoError(t, err)
 	})
 	t.Run("a Credential Type not supported, named at enrollment only, is refused after the attestation", func(t *testing.T) {
 		handle := initiate(t, "", "")
@@ -398,7 +430,9 @@ func TestRetrieve(t *testing.T) {
 		x.verifier.mu.Lock()
 		last := x.verifier.nonces[len(x.verifier.nonces)-1]
 		x.verifier.mu.Unlock()
-		require.Equal(t, BindingValue(res.Handle, testPassportTarget, r.CEKPub), last, "the Verifier was asked with the binding value over CEKpub")
+		require.NotEmpty(t, res.AcceptableCEKSuites)
+		require.Equal(t, BindingValue(res.Handle, testPassportTarget, r.CEKPub, res.AcceptableCEKSuites), last,
+			"the Verifier was asked with the binding value over CEKpub and the list of acceptable algorithms that the Secret Vault answered at initiation")
 		retrieval := x.vault.lastRetrieve
 		require.NotEmpty(t, retrieval.EAR, "the Attestation Results go to the Secret Vault")
 		require.Empty(t, retrieval.Evidence, "the Evidence stays with the Server")

@@ -26,6 +26,9 @@ const testTarget = "https://server.example"
 var (
 	testHandle      = bytes.Repeat([]byte{0xa5}, 32)
 	testMeasurement = sha256.Sum256([]byte("a measured program"))
+	// testCiphers stands for a list of acceptable algorithms: the plug-in
+	// binds the names and does not read them.
+	testCiphers = []string{"the first algorithm", "the second algorithm"}
 )
 
 func newTestPlugin(t *testing.T, opts ...Option) *Simulated {
@@ -70,6 +73,7 @@ func TestRetrieveEvidence(t *testing.T) {
 		BoundKey:        cek.Public(),
 		BoundKeyUse:     platform.BoundKeyUseEncrypt,
 		Target:          testTarget,
+		Ciphers:         testCiphers,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -80,9 +84,9 @@ func TestRetrieveEvidence(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := platform.BindingValue(testHandle, testTarget, cekPub)
+	expected := platform.BindingValue(testHandle, testTarget, cekPub, testCiphers)
 	if !bytes.Equal(nonceOf(t, claims), expected[:]) {
-		t.Fatal("the nonce of the token is not the binding value over the Handle, the Target and CEKpub")
+		t.Fatal("the nonce of the token is not the binding value over the Handle, the Target, CEKpub and the list of acceptable algorithms")
 	}
 
 	profile, err := claims.GetProfile()
@@ -160,17 +164,18 @@ func TestEnrollEvidence(t *testing.T) {
 		BoundKey:        csk.Public(),
 		CSR:             csr,
 		Target:          testTarget,
+		Ciphers:         testCiphers,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	expected := platform.BindingValue(testHandle, testTarget, csr)
+	expected := platform.BindingValue(testHandle, testTarget, csr, testCiphers)
 	if !bytes.Equal(nonceOf(t, verified(t, p, e)), expected[:]) {
-		t.Fatal("the nonce of the token is not the binding value over the Handle, the Target and the CSR")
+		t.Fatal("the nonce of the token is not the binding value over the Handle, the Target, the CSR and the list of acceptable algorithms")
 	}
 }
 
-func TestBindingCoversTargetHandleAndSubject(t *testing.T) {
+func TestBindingCoversTargetHandleSubjectAndCiphers(t *testing.T) {
 	p := newTestPlugin(t)
 	cek, err := p.GenerateCEK(platform.EncryptionAlgorithmECDHP256)
 	if err != nil {
@@ -185,6 +190,7 @@ func TestBindingCoversTargetHandleAndSubject(t *testing.T) {
 		FreshnessHandle: testHandle,
 		BoundKey:        cek.Public(),
 		Target:          testTarget,
+		Ciphers:         testCiphers,
 	}
 	nonce := func(req platform.EvidenceRequest) []byte {
 		e, err := p.GenerateEvidence(req)
@@ -201,7 +207,12 @@ func TestBindingCoversTargetHandleAndSubject(t *testing.T) {
 	otherHandle.FreshnessHandle = bytes.Repeat([]byte{0x5a}, 32)
 	otherKey := base
 	otherKey.BoundKey = other.Public()
-	for name, req := range map[string]platform.EvidenceRequest{"Target": otherTarget, "Handle": otherHandle, "CEKpub": otherKey} {
+	shorterList := base
+	shorterList.Ciphers = testCiphers[1:]
+	otherOrder := base
+	otherOrder.Ciphers = []string{testCiphers[1], testCiphers[0]}
+	for name, req := range map[string]platform.EvidenceRequest{"Target": otherTarget, "Handle": otherHandle, "CEKpub": otherKey,
+		"list of acceptable algorithms, without its first algorithm,": shorterList, "order of the list of acceptable algorithms": otherOrder} {
 		if bytes.Equal(nonce(req), reference) {
 			t.Fatalf("another %s gave the same binding value", name)
 		}
@@ -236,7 +247,7 @@ func TestFreshnessKinds(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			expected := platform.BindingValue(tt.element, testTarget, cekPub)
+			expected := platform.BindingValue(tt.element, testTarget, cekPub, nil)
 			if !bytes.Equal(nonceOf(t, verified(t, p, e)), expected[:]) {
 				t.Fatal("the nonce of the token is not the binding value over the freshness element of the Freshness Kind")
 			}

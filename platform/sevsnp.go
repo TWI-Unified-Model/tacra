@@ -157,8 +157,8 @@ func newTSMConfig(opts []TSMOption) (tsmConfig, error) {
 }
 
 // SEVSNP is the AMD SEV-SNP back-end. Evidence is a configfs-tsm report whose
-// REPORT_DATA is BindingValue(freshness element, Target, subject), with the
-// certificate table of the host as auxblob, encoded as a
+// REPORT_DATA is BindingValue(freshness element, Target, subject, ciphers),
+// with the certificate table of the host as auxblob, encoded as a
 // Veraison TSM report. Keys are generated in guest memory.
 type SEVSNP struct {
 	tsmConfig
@@ -260,7 +260,7 @@ func (p *SEVSNP) GenerateEvidence(req EvidenceRequest) (*Evidence, error) {
 	if err != nil {
 		return nil, err
 	}
-	bv := BindingValue(elem, req.Target, subject)
+	bv := BindingValue(elem, req.Target, subject, req.Ciphers)
 
 	resp, err := report.Get(p.client, &report.Request{InBlob: bv[:], GetAuxBlob: true})
 	if err != nil {
