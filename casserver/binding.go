@@ -17,7 +17,7 @@ import (
 // or the 8-octet timestamp; empty for absent-none), target the Target, and
 // subject the DER CSR (Enrollment) or the public Credential Encryption Key
 // as the request carries it (Retrieval). ciphers is the list of acceptable
-// algorithms: for each algorithm of the list, len32(name) || name, where
+// algorithms: for each algorithm on the list, len32(name) || name, where
 // name is the name of the algorithm.
 func BindingInput(freshness []byte, target string, subject []byte, ciphers []string) []byte {
 	var list []byte

@@ -190,7 +190,7 @@ func TestEnroll(t *testing.T) {
 		last := x.verifier.nonces[len(x.verifier.nonces)-1]
 		x.verifier.mu.Unlock()
 		require.Equal(t, BindingValue(handle, testTarget, csr, []string{constants.CSKAlgorithmECDSAP256}), last,
-			"the Verifier was asked with the binding value, over the list of CSK algorithms of the policy, as the nonce")
+			"the Verifier was asked with the binding value, over the list of CSK algorithms that the policy accepts, as the nonce")
 	})
 	t.Run("Evidence that binds another list of acceptable algorithms is refused", func(t *testing.T) {
 		policy := x.a.policies[testTarget]

@@ -27,7 +27,7 @@ var (
 // acceptable algorithms that the Platform Plug-in supports, as TACRA requires
 // of the Attester. It passes over a name that the CAI does not know and an
 // algorithm that the plug-in does not support. It is an error when the list is
-// empty, or when the plug-in does not support any algorithm of the list: the
+// empty, or when the plug-in does not support any algorithm on the list: the
 // exchange does not continue.
 func (c *Client) generateCSK(ciphers []string) (*platform.KeyPair, error) {
 	if len(ciphers) == 0 {
@@ -51,8 +51,8 @@ func (c *Client) generateCSK(ciphers []string) (*platform.KeyPair, error) {
 }
 
 // generateCEK generates the CEK for the first algorithm of the list of
-// acceptable algorithms that the Platform Plug-in supports, by the rule of
-// generateCSK.
+// acceptable algorithms that the Platform Plug-in supports. It follows the
+// same rule as generateCSK.
 func (c *Client) generateCEK(ciphers []string) (*platform.KeyPair, error) {
 	if len(ciphers) == 0 {
 		return nil, ErrMissingCiphers

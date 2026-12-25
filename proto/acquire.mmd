@@ -15,7 +15,7 @@ sequenceDiagram
         CAI-->>A: Error
     else Success
         CAS-->>CAI: Mode, Freshness Kind,<br/>Freshness Handle (present-* only),<br/>list of acceptable algorithms
-        note over CAI, PL: The exchange does not continue when the<br/>Platform Plug-In does not support any<br/>algorithm of the list
+        note over CAI, PL: The exchange does not continue when the<br/>Platform Plug-In does not support any<br/>algorithm on the list
         alt Mode is Enroll
             note over CAI, CAS: Enroll-Credential Flow
             CAI->>PL: GenerateCSK(first algorithm of the list<br/>that the Platform Plug-In supports)

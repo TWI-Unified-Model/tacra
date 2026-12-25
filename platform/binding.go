@@ -18,7 +18,7 @@ const BindingLayout = "freshness-target-subject-ciphers"
 // freshness is the freshness element (the Freshness Handle, the epoch marker or the 8-octet timestamp; empty only
 // for absent-none), target the Target, and subject the DER CSR (Enrollment) or the DER SubjectPublicKeyInfo of
 // CEKpub (Retrieval). ciphers is the list of acceptable algorithms that Initiate-Credential-Acquisition returned:
-// for each algorithm of the list, len32(name) || name, where name is the name of the algorithm.
+// for each algorithm on the list, len32(name) || name, where name is the name of the algorithm.
 func BindingInput(freshness []byte, target string, subject []byte, ciphers []string) []byte {
 	var list []byte
 	for _, name := range ciphers {

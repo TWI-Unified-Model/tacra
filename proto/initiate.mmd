@@ -3,8 +3,8 @@
 %% the list of acceptable algorithms, and a Freshness Handle when the kind
 %% is present-nonce or present-epoch.
 %% The CAS Server is a conduit; it MUST NOT generate present-* Handles.
-%% The list is that of the Credential Authority or the Secret Vault, the
-%% most preferred algorithm first.
+%% The Credential Authority or the Secret Vault specifies the list, in the
+%% decreasing order of preference.
 sequenceDiagram
     participant CAI as CAI
     participant CAS_C as CAS<br/>Client

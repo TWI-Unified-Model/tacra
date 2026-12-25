@@ -226,8 +226,8 @@ func report(t *testing.T, opts Options, records ...Record) (string, int) {
 }
 
 // The report recomputes the binding value from the request and the list of
-// acceptable algorithms of its initiation and finds it in the token, verifies
-// the signature of the token, and names what came back.
+// acceptable algorithms that its initiation returned, finds it in the token,
+// verifies the signature of the token, and names what came back.
 func TestReport(t *testing.T) {
 	e := newExchange(t)
 	out, failed := report(t, Options{AttestationKey: &e.key.PublicKey, ReferenceMeasurement: e.measurement},

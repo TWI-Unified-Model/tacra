@@ -75,9 +75,9 @@ func newTestCAI(t *testing.T, fake *fakeCAAPI) (*Client, *sim.Simulated) {
 	return c, p
 }
 
-// limitedPlugin is a Platform Plug-in that supports some of the algorithms
-// of the simulated platform: for another algorithm its error is the one of a
-// plug-in that does not support the algorithm.
+// limitedPlugin is a Platform Plug-in that supports only some of the
+// algorithms that the simulated platform supports: for any other algorithm
+// it returns the same error as a plug-in that does not support the algorithm.
 type limitedPlugin struct {
 	platform.Plugin
 	cskAlgorithms []platform.SigningAlgorithm

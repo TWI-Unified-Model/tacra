@@ -16,18 +16,18 @@ type Plugin interface {
 	Name() string
 
 	// GenerateCEK creates an asymmetric Credential Encryption Key used in
-	// Retrieval mode, with the CEK algorithm alg, one of the list of
+	// Retrieval mode, with the CEK algorithm alg, which is on the list of
 	// acceptable algorithms that Initiate-Credential-Acquisition returned.
 	// The public half is bound into Evidence; the private half unwraps the
-	// credential the CAS returns. The error of a plug-in that does not
-	// support alg is ErrUnsupportedEncryptionAlgorithm.
+	// credential the CAS returns. The error returned by a plug-in that does
+	// not support alg is ErrUnsupportedEncryptionAlgorithm.
 	GenerateCEK(alg EncryptionAlgorithm) (*KeyPair, error)
 
 	// GenerateCSK creates an asymmetric Credential Signing Key used in
-	// Enrollment mode, with the CSK algorithm alg, one of the list of
+	// Enrollment mode, with the CSK algorithm alg, which is on the list of
 	// acceptable algorithms that Initiate-Credential-Acquisition returned.
 	// The public half is bound into Evidence; the private half signs the
-	// CSR. The error of a plug-in that does not support alg is
+	// CSR. The error returned by a plug-in that does not support alg is
 	// ErrUnsupportedSigningAlgorithm.
 	GenerateCSK(alg SigningAlgorithm) (*KeyPair, error)
 
