@@ -100,8 +100,9 @@ func TestInterceptor(t *testing.T) {
 	}
 }
 
-// exchange is an Enrollment and a Retrieval as a sidecar on the simulated
-// platform performs them, each after its initiation, as records.
+// exchange holds an Enrollment and a Retrieval as a sidecar on the simulated
+// platform performs them, each after its initiation, as four records, with
+// the Attestation Key and the measurement of that platform.
 type exchange struct {
 	key              *ecdsa.PrivateKey
 	measurement      []byte

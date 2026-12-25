@@ -175,7 +175,7 @@ func TestEnrollEvidence(t *testing.T) {
 	}
 }
 
-func TestBindingCoversTargetHandleAndSubject(t *testing.T) {
+func TestBindingCoversTargetHandleSubjectAndCiphers(t *testing.T) {
 	p := newTestPlugin(t)
 	cek, err := p.GenerateCEK(platform.EncryptionAlgorithmECDHP256)
 	if err != nil {
