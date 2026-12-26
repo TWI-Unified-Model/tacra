@@ -1,17 +1,21 @@
 package container
 
 import (
+	"crypto"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/hpke"
 	"crypto/rand"
 	"crypto/x509"
 	"crypto/x509/pkix"
+	"encoding/asn1"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -31,6 +35,9 @@ const (
 	testVaultName = "vault.tacra.example"
 
 	otherSignatureAlgorithm = "ES384"
+
+	// undefinedCredentialType is a Credential Type that TACRA does not define.
+	undefinedCredentialType = "undefined"
 
 	// writeVectorsEnv, when it is set, makes TestWriteSignatureVectors write the
 	// test vectors of testdata again.
@@ -153,11 +160,31 @@ func TestBundleBody(t *testing.T) {
 	body, err = BundleBody(b)
 	require.NoError(t, err)
 	require.Contains(t, string(body), `{"aad":{"group_id":"group","target":"dA"},`)
+
+	// The strings of the body are escaped as the JSON Canonicalization Scheme
+	// escapes them: the quotation mark, the backslash and the control
+	// characters, and every other character as it is.
+	b.AAD = AAD{GroupID: "group", Target: B64("t"), CredentialHint: "a\"b\\c\u0001\u00e9<\u2028"}
+	body, err = BundleBody(b)
+	require.NoError(t, err)
+	require.Contains(t, string(body), `{"aad":{"credential_hint":"a\"b\\c\u0001`+"\u00e9<\u2028"+`","group_id":"group","target":"dA"},`)
+}
+
+// derSignature returns the DER encoding of an ES256 signature given as R || S.
+func derSignature(t *testing.T, sig []byte) []byte {
+	der, err := asn1.Marshal(struct{ R, S *big.Int }{
+		new(big.Int).SetBytes(sig[:es256Octets/2]),
+		new(big.Int).SetBytes(sig[es256Octets/2:]),
+	})
+	require.NoError(t, err)
+	return der
 }
 
 func TestSignThenOpen(t *testing.T) {
 	vaultKey, otherKey := newKey(t), newKey(t)
 	_, otherCEKPub, err := GenerateCEKP256()
+	require.NoError(t, err)
+	otherAlgorithmKey, _, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 
 	for _, r := range testRequests(t) {
@@ -203,6 +230,9 @@ func TestSignThenOpen(t *testing.T) {
 				{name: "the signature member is omitted", change: func(b *Bundle, _ *Expect, _ *VerificationMaterial) { b.Signature = nil }, expected: ErrSignatureRequired},
 				{name: "another algorithm is named", change: func(b *Bundle, _ *Expect, _ *VerificationMaterial) { b.Signature.Alg = otherSignatureAlgorithm }, expected: ErrSignatureAlgorithm},
 				{name: "the signature is one octet short", change: func(b *Bundle, _ *Expect, _ *VerificationMaterial) { b.Signature.Sig = b.Signature.Sig[:es256Octets-1] }, expected: ErrSignature},
+				{name: "the signature in the DER encoding", change: func(b *Bundle, _ *Expect, _ *VerificationMaterial) {
+					b.Signature.Sig = derSignature(t, b.Signature.Sig)
+				}, expected: ErrSignature},
 				{name: "an octet of the signature is changed", change: func(b *Bundle, _ *Expect, _ *VerificationMaterial) { b.Signature.Sig[10] ^= 0x01 }, expected: ErrSignature},
 				{name: "the encapsulated key is changed", change: func(b *Bundle, _ *Expect, _ *VerificationMaterial) { b.Enc[0] ^= 0x01 }, expected: ErrSignature},
 				{name: "the ciphertext is changed", change: func(b *Bundle, _ *Expect, _ *VerificationMaterial) { b.Ciphertext[0] ^= 0x01 }, expected: ErrSignature},
@@ -213,6 +243,9 @@ func TestSignThenOpen(t *testing.T) {
 				{name: "the kid names a key that the Attester does not hold", change: func(b *Bundle, _ *Expect, _ *VerificationMaterial) { b.Signature.Kid = "vault-key-0" }, expected: ErrSignature},
 				{name: "the Attester holds another key under the kid", change: func(_ *Bundle, _ *Expect, v *VerificationMaterial) {
 					v.Keys = []VerificationKey{{Kid: testKid, Key: &otherKey.PublicKey}}
+				}, expected: ErrSignature},
+				{name: "the Attester holds a key of another algorithm under the kid", change: func(_ *Bundle, _ *Expect, v *VerificationMaterial) {
+					v.Keys = []VerificationKey{{Kid: testKid, Key: otherAlgorithmKey}}
 				}, expected: ErrSignature},
 				{name: "the Attester does not hold any key", change: func(_ *Bundle, _ *Expect, v *VerificationMaterial) { v.Keys = nil }, expected: ErrSignature},
 			} {
@@ -227,11 +260,111 @@ func TestSignThenOpen(t *testing.T) {
 	}
 }
 
-func TestSignRefusesAnotherCurve(t *testing.T) {
-	key, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+// The ES256 signature has a fixed length: R || S in which S is without its
+// leading zero octet holds the same two integers, and it is refused.
+func TestES256SignatureHasAFixedLength(t *testing.T) {
+	vaultKey := newKey(t)
+	r := testRequests(t)[1]
+	material := &VerificationMaterial{Keys: []VerificationKey{{Kid: testKid, Key: vaultKey.Public()}}}
+	sealed := sealFor(t, r, testItem(typePSK, ""))
+	const attempts = 100000
+	for range attempts {
+		require.NoError(t, Sign(sealed, r.cekPub, vaultKey, testKid, nil))
+		if sealed.Signature.Sig[es256Octets/2] == 0 {
+			break
+		}
+	}
+	require.Zero(t, sealed.Signature.Sig[es256Octets/2], "a signature in which S begins with a zero octet")
+	_, err := OpenContainer(sealed, expectFor(r), material)
+	require.NoError(t, err)
+
+	shorter := copyOf(sealed)
+	shorter.Signature.Sig = slices.Concat(sealed.Signature.Sig[:es256Octets/2], sealed.Signature.Sig[es256Octets/2+1:])
+	require.Len(t, shorter.Signature.Sig, es256Octets-1)
+	_, err = OpenContainer(shorter, expectFor(r), material)
+	require.ErrorIs(t, err, ErrSignature)
+}
+
+func TestSignRefusesAKeyOfAnotherAlgorithm(t *testing.T) {
+	p384, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	require.NoError(t, err)
+	_, ed, err := ed25519.GenerateKey(rand.Reader)
 	require.NoError(t, err)
 	r := testRequests(t)[1]
-	require.ErrorIs(t, Sign(sealFor(t, r, testItem(typePSK, "")), r.cekPub, key, "", nil), ErrSignatureAlgorithm)
+	for _, tt := range []struct {
+		name   string
+		signer crypto.Signer
+	}{
+		{name: "an ECDSA key on the curve P-384", signer: p384},
+		{name: "an Ed25519 key", signer: ed},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			sealed := sealFor(t, r, testItem(typePSK, ""))
+			require.ErrorIs(t, Sign(sealed, r.cekPub, tt.signer, "", nil), ErrSignatureAlgorithm)
+			require.Nil(t, sealed.Signature)
+		})
+	}
+}
+
+// heldKeySigner signs under a key that the program does not read: it gives
+// the public key and the signing operation only, as a signing service does.
+// output, when it is set, replaces what the signer returns.
+type heldKeySigner struct {
+	key    *ecdsa.PrivateKey
+	output func(der []byte) []byte
+}
+
+func (s heldKeySigner) Public() crypto.PublicKey {
+	return s.key.Public()
+}
+
+func (s heldKeySigner) Sign(random io.Reader, digest []byte, opts crypto.SignerOpts) ([]byte, error) {
+	der, err := s.key.Sign(random, digest, opts)
+	if err != nil || s.output == nil {
+		return der, err
+	}
+	return s.output(der), nil
+}
+
+func TestSignWithASignerThatHoldsTheKey(t *testing.T) {
+	vaultKey := newKey(t)
+	r := testRequests(t)[1]
+	material := &VerificationMaterial{Keys: []VerificationKey{{Kid: testKid, Key: vaultKey.Public()}}}
+
+	sealed := sealFor(t, r, testItem(typePSK, ""))
+	require.NoError(t, Sign(sealed, r.cekPub, heldKeySigner{key: vaultKey}, testKid, nil))
+	require.Equal(t, SignatureES256, sealed.Signature.Alg)
+	require.Len(t, sealed.Signature.Sig, es256Octets)
+	_, err := OpenContainer(sealed, expectFor(r), material)
+	require.NoError(t, err)
+
+	integers := func(first, second *big.Int) func([]byte) []byte {
+		return func([]byte) []byte {
+			der, err := asn1.Marshal(struct{ R, S *big.Int }{first, second})
+			require.NoError(t, err)
+			return der
+		}
+	}
+	one := big.NewInt(1)
+	tooLong := new(big.Int).Lsh(one, 8*es256Octets/2)
+	for _, tt := range []struct {
+		name   string
+		output func(der []byte) []byte
+	}{
+		{name: "octets that are not an ASN.1 sequence", output: func([]byte) []byte { return []byte("not a signature") }},
+		{name: "octets after the signature", output: func(der []byte) []byte { return append(der, 0x00) }},
+		{name: "an empty octet string", output: func([]byte) []byte { return nil }},
+		{name: "R that is zero", output: integers(big.NewInt(0), one)},
+		{name: "S that is zero", output: integers(one, big.NewInt(0))},
+		{name: "R that is longer than 32 octets", output: integers(tooLong, one)},
+		{name: "S that is longer than 32 octets", output: integers(one, tooLong)},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			sealed := sealFor(t, r, testItem(typePSK, ""))
+			require.ErrorIs(t, Sign(sealed, r.cekPub, heldKeySigner{key: vaultKey, output: tt.output}, testKid, nil), ErrSigner)
+			require.Nil(t, sealed.Signature)
+		})
+	}
 }
 
 // The container, its suite and its associated data are checked before the
@@ -347,7 +480,13 @@ func TestOpenWithCertificateChain(t *testing.T) {
 		{name: "a leaf certificate of another party", leaf: leaf("other.tacra.example", x509.KeyUsageDigitalSignature, now.Add(-time.Hour), now.Add(time.Hour)), signer: vaultKey,
 			material: VerificationMaterial{TrustAnchors: pool(root), LeafIdentity: nameIs(testVaultName)}, expected: ErrCertificateChain},
 		{name: "dedicated trust anchors, without an identity constraint", leaf: leaf("other.tacra.example", x509.KeyUsageDigitalSignature, now.Add(-time.Hour), now.Add(time.Hour)), signer: vaultKey,
-			material: VerificationMaterial{TrustAnchors: pool(root)}},
+			material: VerificationMaterial{TrustAnchors: pool(root), DedicatedTrustAnchors: true}},
+		{name: "trust anchors that are not dedicated, without an identity constraint", leaf: valid, signer: vaultKey,
+			material: VerificationMaterial{TrustAnchors: pool(root)}, expected: ErrCertificateChain},
+		{name: "dedicated trust anchors, with an identity constraint that the leaf certificate does not meet", leaf: leaf("other.tacra.example", x509.KeyUsageDigitalSignature, now.Add(-time.Hour), now.Add(time.Hour)), signer: vaultKey,
+			material: VerificationMaterial{TrustAnchors: pool(root), LeafIdentity: nameIs(testVaultName), DedicatedTrustAnchors: true}, expected: ErrCertificateChain},
+		{name: "a leaf certificate without the key usage extension", leaf: leaf(testVaultName, 0, now.Add(-time.Hour), now.Add(time.Hour)), signer: vaultKey,
+			material: VerificationMaterial{TrustAnchors: pool(root), LeafIdentity: nameIs(testVaultName)}},
 		{name: "a signature under a key other than the key of the leaf certificate", leaf: valid, signer: otherKey,
 			material: VerificationMaterial{TrustAnchors: pool(root), LeafIdentity: nameIs(testVaultName)}, expected: ErrSignature},
 		{name: "a leaf certificate that has expired", leaf: expired, signer: vaultKey,
@@ -393,6 +532,7 @@ func TestUnauthenticatedRetrieval(t *testing.T) {
 		{name: "a bearer token", item: testItem(typeJWT, ""), expected: ErrSecretUnauthenticated},
 		{name: "the private key of a certificate", item: testItem(typeX509, formatPKCS8), expected: ErrSecretUnauthenticated},
 		{name: "the private key of a Workload Identity Certificate", item: testItem(typeWIC, formatPKCS8), expected: ErrSecretUnauthenticated},
+		{name: "an item of a Credential Type that TACRA does not define", item: testItem(undefinedCredentialType, ""), expected: ErrSecretUnauthenticated},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			opened, err := OpenContainer(sealFor(t, r, testItem(typeX509, ""), tt.item), expectFor(r), nil)

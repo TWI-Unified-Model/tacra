@@ -2,12 +2,14 @@ package container
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/hpke"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
+	"encoding/asn1"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -36,9 +38,10 @@ const formatPKCS8 = "pkcs8"
 // Refusals that concern the signature of the Secret Vault.
 var (
 	ErrSignatureRequired     = errors.New("container: the Attester holds Secret Vault verification material, and the container does not carry a signature")
-	ErrSignatureAlgorithm    = errors.New("container: the signature algorithm of the container is not one that this Attester supports")
+	ErrSignatureAlgorithm    = errors.New("container: the signature algorithm is not one that the container module supports")
 	ErrCertificateChain      = errors.New("container: the certificate chain of the container does not validate to a trust anchor of this Attester as the certificate of a Secret Vault")
-	ErrSecretUnauthenticated = errors.New("container: an item carries a secret, and the Attester does not hold Secret Vault verification material")
+	ErrSecretUnauthenticated = errors.New("container: an item is not public material, and the Attester does not hold Secret Vault verification material")
+	ErrSigner                = errors.New("container: the signer did not return a signature of the algorithm of its key")
 )
 
 // Signature is the signature member of the container: the name of the
@@ -55,7 +58,7 @@ type Signature struct {
 // with the kid that names it.
 type VerificationKey struct {
 	Kid string
-	Key *ecdsa.PublicKey
+	Key crypto.PublicKey
 }
 
 // VerificationMaterial is the Secret Vault verification material that the
@@ -69,9 +72,13 @@ type VerificationMaterial struct {
 	// TrustAnchors validate the certificate chain of a container that carries
 	// one.
 	TrustAnchors *x509.CertPool
-	// LeafIdentity is the identity constraint on the leaf certificate. It is
-	// nil only when the trust anchors are dedicated to container-signing keys.
+	// LeafIdentity is the identity constraint on the leaf certificate, a
+	// Subject Alternative Name or a dedicated Extended Key Usage for instance.
 	LeafIdentity func(leaf *x509.Certificate) error
+	// DedicatedTrustAnchors says that the trust anchors are dedicated
+	// exclusively to container-signing keys of Secret Vaults. Only then is a
+	// certificate chain accepted without an identity constraint.
+	DedicatedTrustAnchors bool
 	// ValidationTime is the time at which a certificate chain is validated. The
 	// zero value is the time of the system clock.
 	ValidationTime time.Time
@@ -92,27 +99,35 @@ func SignatureInput(alg string, cekPub, body []byte) []byte {
 	return lp(nil, []byte(signatureLabel), []byte(alg), cekPub, body)
 }
 
-// Sign signs the container with ES256 under the container-signing key of the
-// Secret Vault, for the request that carried cekPub, and sets the signature
-// member. A kid or a certificate chain that is not empty identifies the
+// Sign signs the container under the container-signing key of the Secret
+// Vault, for the request that carried cekPub, and sets the signature member.
+// The signer holds the key, which need not be in the memory of the program.
+// The algorithm is the one of the key: ES256 for an ECDSA key on the curve
+// P-256. A kid or a certificate chain that is not empty identifies the
 // verification key.
-func Sign(b *Bundle, cekPub []byte, key *ecdsa.PrivateKey, kid string, chain [][]byte) error {
-	if key.Curve != elliptic.P256() {
+func Sign(b *Bundle, cekPub []byte, signer crypto.Signer, kid string, chain [][]byte) error {
+	var (
+		alg  string
+		sign func(signer crypto.Signer, input []byte) ([]byte, error)
+	)
+	switch key := signer.Public().(type) {
+	case *ecdsa.PublicKey:
+		if key.Curve != elliptic.P256() {
+			return ErrSignatureAlgorithm
+		}
+		alg, sign = SignatureES256, signES256
+	default:
 		return ErrSignatureAlgorithm
 	}
 	body, err := BundleBody(b)
 	if err != nil {
 		return err
 	}
-	digest := sha256.Sum256(SignatureInput(SignatureES256, cekPub, body))
-	r, s, err := ecdsa.Sign(rand.Reader, key, digest[:])
+	sig, err := sign(signer, SignatureInput(alg, cekPub, body))
 	if err != nil {
 		return err
 	}
-	sig := make([]byte, es256Octets)
-	r.FillBytes(sig[:es256Octets/2])
-	s.FillBytes(sig[es256Octets/2:])
-	signature := &Signature{Alg: SignatureES256, Sig: sig, Kid: kid}
+	signature := &Signature{Alg: alg, Sig: sig, Kid: kid}
 	for _, der := range chain {
 		signature.X5c = append(signature.X5c, B64(der))
 	}
@@ -120,12 +135,35 @@ func Sign(b *Bundle, cekPub []byte, key *ecdsa.PrivateKey, kid string, chain [][
 	return nil
 }
 
+// signES256 returns the ES256 signature of the input as R || S, each of 32
+// octets. The signer of an ECDSA key returns the two integers as an ASN.1
+// sequence.
+func signES256(signer crypto.Signer, input []byte) ([]byte, error) {
+	digest := sha256.Sum256(input)
+	der, err := signer.Sign(rand.Reader, digest[:], crypto.SHA256)
+	if err != nil {
+		return nil, err
+	}
+	const bits = 8 * es256Octets / 2
+	var rs struct{ R, S *big.Int }
+	rest, err := asn1.Unmarshal(der, &rs)
+	if err != nil || len(rest) != 0 || rs.R.Sign() <= 0 || rs.S.Sign() <= 0 || rs.R.BitLen() > bits || rs.S.BitLen() > bits {
+		return nil, ErrSigner
+	}
+	sig := make([]byte, es256Octets)
+	rs.R.FillBytes(sig[:es256Octets/2])
+	rs.S.FillBytes(sig[es256Octets/2:])
+	return sig, nil
+}
+
 // OpenContainer opens a container with the checks of the Attester in the order
 // in which TACRA gives them: the container, its suite and its associated data,
 // then the signature of the Secret Vault when the Attester holds verification
 // material, then the unsealing, and, when the Attester does not hold any
-// verification material, the refusal of an item that carries a secret. The
-// signature is verified over exp.CEKPub, CEKpub as the request carried it.
+// verification material, the refusal of an item that is not public material.
+// The signature is verified over exp.CEKPub, CEKpub as the request carried it.
+// VaultKey and RequireOrigin of exp concern the origin member, which Open
+// checks, and OpenContainer does not read them.
 func OpenContainer(b *Bundle, exp Expect, material *VerificationMaterial) (*Content, error) {
 	// 1. The container, its suite and its associated data.
 	if b.Container != ContainerBase {
@@ -164,10 +202,10 @@ func OpenContainer(b *Bundle, exp Expect, material *VerificationMaterial) (*Cont
 		return nil, err
 	}
 
-	// 4. Without verification material, an item that carries a secret.
+	// 4. Without verification material, an item that is not public material.
 	if material == nil {
 		for _, it := range c.CredentialItems {
-			if carriesSecret(it) {
+			if !publicMaterial(it) {
 				return nil, fmt.Errorf("%w: %s", ErrSecretUnauthenticated, it.Type)
 			}
 		}
@@ -175,48 +213,69 @@ func OpenContainer(b *Bundle, exp Expect, material *VerificationMaterial) (*Cont
 	return &c, nil
 }
 
-// carriesSecret says whether an item is a pre-shared key, an API key, a JSON
-// Web Token used as a bearer token, or a private key.
-func carriesSecret(it Item) bool {
+// publicMaterial says whether an item is public material: a certificate, a
+// Workload Identity Certificate or a Workload Identity Token, and not the
+// private key of one. A pre-shared key, an API key and a JSON Web Token used
+// as a bearer token are secrets, and an item of a Credential Type that TACRA
+// does not define is not known to be public material.
+func publicMaterial(it Item) bool {
 	switch constants.CredentialType(it.Type) {
+	case constants.CredentialTypeX509, constants.CredentialTypeWIC, constants.CredentialTypeWIT:
+		return it.Format != formatPKCS8
 	case constants.CredentialTypePSK, constants.CredentialTypeAPIKey, constants.CredentialTypeJWT:
-		return true
+		return false
+	default:
+		return false
 	}
-	return it.Format == formatPKCS8
 }
 
 // verifySignature refuses a container that does not carry a signature, that
-// names an algorithm other than ES256, whose certificate chain does not
-// validate, or whose signature does not verify over the input of the request
-// that carried cekPub.
+// names an algorithm that the module does not support, whose certificate
+// chain does not validate, or whose signature does not verify over the input
+// of the request that carried cekPub.
 func verifySignature(b *Bundle, cekPub []byte, material *VerificationMaterial) error {
 	sig := b.Signature
 	if sig == nil {
 		return ErrSignatureRequired
 	}
-	if sig.Alg != SignatureES256 {
+	var verify func(key crypto.PublicKey, input, sig []byte) bool
+	switch sig.Alg {
+	case SignatureES256:
+		verify = verifyES256
+	default:
 		return ErrSignatureAlgorithm
 	}
 	keys, err := verificationKeys(sig, material)
 	if err != nil {
 		return err
 	}
-	if cekPub == nil || len(sig.Sig) != es256Octets {
+	if cekPub == nil {
 		return ErrSignature
 	}
 	body, err := BundleBody(b)
 	if err != nil {
 		return err
 	}
-	digest := sha256.Sum256(SignatureInput(sig.Alg, cekPub, body))
-	r := new(big.Int).SetBytes(sig.Sig[:es256Octets/2])
-	s := new(big.Int).SetBytes(sig.Sig[es256Octets/2:])
+	input := SignatureInput(sig.Alg, cekPub, body)
 	for _, key := range keys {
-		if ecdsa.Verify(key, digest[:], r, s) {
+		if verify(key, input, sig.Sig) {
 			return nil
 		}
 	}
 	return ErrSignature
+}
+
+// verifyES256 says whether sig, R || S of 32 octets each, is the ES256
+// signature of the input under key, an ECDSA key on the curve P-256.
+func verifyES256(key crypto.PublicKey, input, sig []byte) bool {
+	k, ok := key.(*ecdsa.PublicKey)
+	if !ok || k.Curve != elliptic.P256() || len(sig) != es256Octets {
+		return false
+	}
+	digest := sha256.Sum256(input)
+	r := new(big.Int).SetBytes(sig[:es256Octets/2])
+	s := new(big.Int).SetBytes(sig[es256Octets/2:])
+	return ecdsa.Verify(k, digest[:], r, s)
 }
 
 // verificationKeys returns the keys under which the signature may verify: the
@@ -224,17 +283,17 @@ func verifySignature(b *Bundle, cekPub []byte, material *VerificationMaterial) e
 // and the Attester holds trust anchors, and otherwise the configured keys that
 // the kid names, or every configured key when the signature does not carry a
 // kid.
-func verificationKeys(sig *Signature, material *VerificationMaterial) ([]*ecdsa.PublicKey, error) {
+func verificationKeys(sig *Signature, material *VerificationMaterial) ([]crypto.PublicKey, error) {
 	if len(sig.X5c) > 0 && material.TrustAnchors != nil {
 		key, err := leafKey(sig.X5c, material)
 		if err != nil {
 			return nil, err
 		}
-		return []*ecdsa.PublicKey{key}, nil
+		return []crypto.PublicKey{key}, nil
 	}
-	var keys []*ecdsa.PublicKey
+	var keys []crypto.PublicKey
 	for _, k := range material.Keys {
-		if (sig.Kid == "" || k.Kid == sig.Kid) && k.Key.Curve == elliptic.P256() {
+		if sig.Kid == "" || k.Kid == sig.Kid {
 			keys = append(keys, k.Key)
 		}
 	}
@@ -246,8 +305,12 @@ func verificationKeys(sig *Signature, material *VerificationMaterial) ([]*ecdsa.
 
 // leafKey validates the certificate chain to a trust anchor at the validation
 // time, checks that the leaf certificate authorizes digital signatures and
-// meets the identity constraint, and returns its public key.
-func leafKey(chain []B64, material *VerificationMaterial) (*ecdsa.PublicKey, error) {
+// meets the identity constraint, and returns its public key. Without an
+// identity constraint it accepts a chain only to dedicated trust anchors.
+func leafKey(chain []B64, material *VerificationMaterial) (crypto.PublicKey, error) {
+	if material.LeafIdentity == nil && !material.DedicatedTrustAnchors {
+		return nil, fmt.Errorf("%w: the Attester does not hold an identity constraint, and its trust anchors are not dedicated to container-signing keys", ErrCertificateChain)
+	}
 	leaf, err := x509.ParseCertificate(chain[0])
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrCertificateChain, err)
@@ -269,6 +332,8 @@ func leafKey(chain []B64, material *VerificationMaterial) (*ecdsa.PublicKey, err
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrCertificateChain, err)
 	}
+	// A leaf certificate without the key usage extension does not restrict
+	// the use of its key.
 	if leaf.KeyUsage != 0 && leaf.KeyUsage&x509.KeyUsageDigitalSignature == 0 {
 		return nil, fmt.Errorf("%w: the leaf certificate does not authorize digital signatures", ErrCertificateChain)
 	}
@@ -277,9 +342,5 @@ func leafKey(chain []B64, material *VerificationMaterial) (*ecdsa.PublicKey, err
 			return nil, fmt.Errorf("%w: %w", ErrCertificateChain, err)
 		}
 	}
-	key, ok := leaf.PublicKey.(*ecdsa.PublicKey)
-	if !ok || key.Curve != elliptic.P256() {
-		return nil, ErrSignatureAlgorithm
-	}
-	return key, nil
+	return leaf.PublicKey, nil
 }
