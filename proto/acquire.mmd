@@ -18,7 +18,7 @@ sequenceDiagram
         note over CAI, PL: The exchange does not continue when the<br/>Platform Plug-In does not support any<br/>algorithm on the list
         alt Mode is Enroll
             note over CAI, CAS: Enroll-Credential Flow
-            CAI->>PL: GenerateCSK(first algorithm of the list<br/>that the Platform Plug-In supports)
+            CAI->>PL: GenerateCSK(first algorithm on the list<br/>that the Platform Plug-In supports)
             PL-->>CAI: CSKpub, CSKpri
             CAI->>CAI: Generate CSR from CSKpri
             CAI->>PL: Generate Evidence<br/>(Target, CSR, Freshness Kind,<br/>Freshness Handle if present-*,<br/>list of acceptable algorithms)
@@ -28,7 +28,7 @@ sequenceDiagram
             CAI-->>A: Credential and CSKpri
         else Mode is Retrieve
             note over CAI, CAS: Retrieve-Credential Flow
-            CAI->>PL: GenerateCEK(first algorithm of the list<br/>that the Platform Plug-In supports)
+            CAI->>PL: GenerateCEK(first algorithm on the list<br/>that the Platform Plug-In supports)
             PL-->>CAI: CEKpub, CEKpri
             CAI->>PL: Generate Evidence<br/>(Target, CEKpub, Freshness Kind,<br/>Freshness Handle if present-*,<br/>list of acceptable algorithms)
             PL-->>CAI: Evidence with TACRA Binding<br/>(freshness, Target, CEKpub,<br/>list of acceptable algorithms)
