@@ -92,6 +92,8 @@ type Bundle struct {
 	Ciphertext B64     `json:"ciphertext"`
 	AAD        AAD     `json:"aad"`
 	Origin     *Origin `json:"origin,omitempty"` // the origin authentication of the Secret Vault
+	// Signature is the signature of the Secret Vault over the container.
+	Signature *Signature `json:"signature,omitempty"`
 }
 
 // Suite names the HPKE algorithms.

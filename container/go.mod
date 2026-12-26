@@ -2,7 +2,12 @@ module github.com/TWI-Unified-Model/tacra/container
 
 go 1.26.5
 
-require github.com/stretchr/testify v1.11.1
+replace github.com/TWI-Unified-Model/tacra/constants => ../constants
+
+require (
+	github.com/TWI-Unified-Model/tacra/constants v0.0.0-20261225201214-0231fdaba354
+	github.com/stretchr/testify v1.11.1
+)
 
 require (
 	github.com/davecgh/go-spew v1.1.1 // indirect
