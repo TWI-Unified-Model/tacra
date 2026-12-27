@@ -216,7 +216,7 @@ func TestEnroll(t *testing.T) {
 				requireStatus(t, err, codes.PermissionDenied, ErrEARNonce.Error())
 			})
 		}
-		// The CSR of the test carries a key of the second algorithm of the
+		// The CSR of the test carries a key of the second algorithm on the
 		// list: with the list as the policy names it, the request is accepted.
 		handle := initiate(t, "x509", "")
 		bound(handle, policy.AcceptableCSKAlgorithms)

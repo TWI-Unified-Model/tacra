@@ -332,7 +332,7 @@ func TestAcquireCredentialEnroll(t *testing.T) {
 	}
 }
 
-// The CAI generates the CSK for the first algorithm of the list that the
+// The CAI generates the CSK for the first algorithm on the list that the
 // Platform Plug-in supports, and the Evidence binds the list as the CAS
 // returned it.
 func TestAcquireCredentialEnrollChoosesTheFirstSupportedAlgorithm(t *testing.T) {
@@ -345,7 +345,7 @@ func TestAcquireCredentialEnrollChoosesTheFirstSupportedAlgorithm(t *testing.T) 
 		curve     elliptic.Curve
 		signature x509.SignatureAlgorithm
 	}{
-		{name: "the first algorithm of the list", ciphers: []string{p384, p256}, supported: both, curve: elliptic.P384(), signature: x509.ECDSAWithSHA384},
+		{name: "the first algorithm on the list", ciphers: []string{p384, p256}, supported: both, curve: elliptic.P384(), signature: x509.ECDSAWithSHA384},
 		{name: "the same algorithms in the other order", ciphers: []string{p256, p384}, supported: both, curve: elliptic.P256(), signature: x509.ECDSAWithSHA256},
 		{name: "a name that the CAI does not know comes first", ciphers: []string{"a name that the CAI does not know", p384, p256}, supported: both,
 			curve: elliptic.P384(), signature: x509.ECDSAWithSHA384},
@@ -384,7 +384,7 @@ func TestAcquireCredentialEnrollChoosesTheFirstSupportedAlgorithm(t *testing.T) 
 	}
 }
 
-// The CAI generates the CEK for the first algorithm of the list that the
+// The CAI generates the CEK for the first algorithm on the list that the
 // Platform Plug-in supports, and the Evidence binds the list as the CAS
 // returned it.
 func TestAcquireCredentialRetrieveChoosesTheFirstSupportedAlgorithm(t *testing.T) {
@@ -396,7 +396,7 @@ func TestAcquireCredentialRetrieveChoosesTheFirstSupportedAlgorithm(t *testing.T
 		supported []platform.EncryptionAlgorithm
 		suite     container.Suite
 	}{
-		{name: "the first algorithm of the list", ciphers: []string{hybrid, p256}, supported: both, suite: container.SuiteMLKEM768P256},
+		{name: "the first algorithm on the list", ciphers: []string{hybrid, p256}, supported: both, suite: container.SuiteMLKEM768P256},
 		{name: "the same algorithms in the other order", ciphers: []string{p256, hybrid}, supported: both, suite: container.SuiteDHKEMP256},
 		{name: "a name that the CAI does not know comes first", ciphers: []string{"a name that the CAI does not know", hybrid, p256}, supported: both,
 			suite: container.SuiteMLKEM768P256},

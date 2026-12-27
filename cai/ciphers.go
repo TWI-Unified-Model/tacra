@@ -23,7 +23,7 @@ var (
 	}
 )
 
-// generateCSK generates the CSK for the first algorithm of the list of
+// generateCSK generates the CSK for the first algorithm on the list of
 // acceptable algorithms that the Platform Plug-in supports, as TACRA requires
 // of the Attester. It passes over a name that the CAI does not know and an
 // algorithm that the plug-in does not support. It is an error when the list is
@@ -50,7 +50,7 @@ func (c *Client) generateCSK(ciphers []string) (*platform.KeyPair, error) {
 	return nil, fmt.Errorf("%w: %q", ErrUnsupportedCiphers, ciphers)
 }
 
-// generateCEK generates the CEK for the first algorithm of the list of
+// generateCEK generates the CEK for the first algorithm on the list of
 // acceptable algorithms that the Platform Plug-in supports. It follows the
 // same rule as generateCSK.
 func (c *Client) generateCEK(ciphers []string) (*platform.KeyPair, error) {
